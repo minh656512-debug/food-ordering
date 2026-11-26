@@ -45,7 +45,7 @@ export default function AppRoutes() {
         <Route path="/orders" element={<ProtectedRoute allowedRoles={['CUSTOMER']}><OrderHistoryPage /></ProtectedRoute>} />
         <Route path="/orders/:id" element={<ProtectedRoute allowedRoles={['CUSTOMER']}><OrderDetailPage /></ProtectedRoute>} />
         <Route path="/payment-result" element={<PaymentResultPage />} />
-        <Route path="/profile" element={<ProtectedRoute allowedRoles={['CUSTOMER']}><ProfilePage /></ProtectedRoute>} />
+        <Route path="/profile" element={<ProtectedRoute allowedRoles={['CUSTOMER', 'SELLER', 'ADMIN']}><ProfilePage /></ProtectedRoute>} />
       </Route>
 
       <Route path="/seller" element={<ProtectedRoute allowedRoles={['SELLER']}><SellerLayout /></ProtectedRoute>}>

@@ -6,7 +6,10 @@ export default function Footer({ noMarginTop = false }) {
     <footer className={`bg-slate-900 text-slate-300 border-t border-slate-800 ${noMarginTop ? 'mt-0' : 'mt-16'}`}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 md:grid-cols-3 gap-8 text-xs">
         <div className="space-y-3">
-          <div className="text-lg font-extrabold text-white">🍜 FoodOrder<span className="text-orange-500">VN</span></div>
+          <div className="flex items-center gap-2 text-lg font-extrabold text-white">
+            <img src="/logo.png" alt="FoodOrderVN" className="w-7 h-7 object-cover rounded-full" />
+            <span>FoodOrder<span className="text-orange-500">VN</span></span>
+          </div>
           <p className="text-slate-400">Nền tảng đặt món ăn trực tuyến nhanh chóng, uy tín tại Hà Nội.</p>
           <div className="space-y-1.5 text-slate-300">
             <div>📍 Số 298 đường Cầu Diễn, quận Bắc Từ Liêm, Hà Nội (Đại học Công nghiệp Hà Nội)</div>

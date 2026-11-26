@@ -46,6 +46,10 @@ export const authApi = {
     if (USE_MOCK) return { success: true, data: payload };
     return axiosClient.put('/customers/me', payload);
   },
+  async changePassword(payload) {
+    if (USE_MOCK) return { success: true, message: 'Đổi mật khẩu thành công' };
+    return axiosClient.patch('/accounts/me/password', payload);
+  },
   async registerShop(payload) {
     if (USE_MOCK) return { success: true, data: { ...payload, status: 'PENDING_APPROVAL' } };
     return axiosClient.post('/shops', payload);

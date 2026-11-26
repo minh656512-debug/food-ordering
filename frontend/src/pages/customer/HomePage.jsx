@@ -70,15 +70,23 @@ export default function HomePage() {
   return (
     <div className="space-y-8">
       {/* Hero Banner */}
-      <div className="bg-gradient-to-r from-orange-500 to-amber-500 rounded-3xl p-8 text-white relative overflow-hidden shadow-lg">
+      <div className="rounded-3xl p-8 text-white relative overflow-hidden shadow-lg bg-orange-600">
+        {/* Ảnh nền bartner.png chìm phía sau */}
+        <div
+          className="absolute inset-0 bg-cover bg-center bg-no-repeat pointer-events-none"
+          style={{ backgroundImage: "url('/bartner.png')" }}
+        />
+        {/* Lớp phủ làm chìm nhẹ phần nền bên trái để chữ và thanh tìm kiếm nổi bật */}
+        <div className="absolute inset-0 bg-gradient-to-r from-slate-950/60 via-orange-950/30 to-transparent pointer-events-none" />
+
         <div className="relative z-10 max-w-2xl space-y-3">
-          <span className="px-3 py-1 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wider backdrop-blur-xs">
+          <span className="inline-block px-3 py-1 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wider backdrop-blur-xs">
             Giao hàng nhanh 24/7
           </span>
-          <h1 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight">
+          <h1 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight drop-shadow-xs">
             Món ngon chuẩn vị, giao tận cửa nhà bạn
           </h1>
-          <p className="text-orange-100 text-sm">
+          <p className="text-orange-50 text-sm drop-shadow-xs">
             Thưởng thức hàng trăm món cơm tấm, bún phở, trà sữa từ các quán ăn uy tín nhất.
           </p>
 
@@ -88,7 +96,7 @@ export default function HomePage() {
               placeholder="Tìm kiếm món ăn yêu thích..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full max-w-md px-4 py-3 rounded-2xl bg-white text-slate-900 text-sm shadow-md focus:outline-none focus:ring-4 focus:ring-orange-300"
+              className="w-full max-w-md px-4 py-3 rounded-2xl bg-white text-slate-900 text-sm shadow-lg focus:outline-none focus:ring-4 focus:ring-orange-300"
             />
           </div>
         </div>
