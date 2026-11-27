@@ -50,27 +50,27 @@ INSERT INTO DANH_MUC (MaDanhMuc, TenDanhMuc, MoTa) VALUES
 -- HinhAnh là đường dẫn giả, thay bằng ảnh thật khi có upload.
 -- ---------------------------------------------------------------------
 INSERT INTO MON_AN (MaMonAn, TenMonAn, MoTa, GiaBan, HinhAnh, TrangThai, DANH_MUCMaDanhMuc, CUA_HANGMaCuaHang) VALUES
-( 1, 'Cơm tấm sườn nướng',      'Sườn nướng mật ong, kèm dưa leo và nước mắm',        45000, '/uploads/dishes/com-tam-suon.jpg',     'AVAILABLE',   1, 1),
-( 2, 'Cơm tấm sườn bì chả',     'Sườn, bì, chả trứng hấp',                            55000, '/uploads/dishes/com-tam-bi-cha.jpg',   'AVAILABLE',   1, 1),
-( 3, 'Cơm gà xối mỡ',           'Đùi gà giòn da, cơm vàng',                           50000, '/uploads/dishes/com-ga-xoi-mo.jpg',    'AVAILABLE',   1, 1),
-( 4, 'Cơm rang dưa bò',         'Cơm rang với dưa cải và thịt bò xào',                55000, '/uploads/dishes/com-rang-dua-bo.jpg',  'AVAILABLE',   1, 1),
-( 5, 'Bún chả Hà Nội',          'Chả nướng than hoa, bún lá, nước chấm chua ngọt',    50000, '/uploads/dishes/bun-cha.jpg',          'AVAILABLE',   2, 1),
-( 6, 'Bún bò Huế',              'Nước dùng sả ớt, giò heo, chả cua',                  55000, '/uploads/dishes/bun-bo-hue.jpg',       'AVAILABLE',   2, 1),
-( 7, 'Nước chanh',              'Chanh tươi vắt, ít đường',                           15000, '/uploads/dishes/nuoc-chanh.jpg',       'AVAILABLE',   3, 1),
-( 8, 'Trà đào cam sả',          'Trà đen, đào ngâm, cam, sả',                         30000, '/uploads/dishes/tra-dao-cam-sa.jpg',   'AVAILABLE',   3, 1),
-( 9, 'Chè khúc bạch',           'Khúc bạch, nhãn, hạnh nhân',                         25000, '/uploads/dishes/che-khuc-bach.jpg',    'AVAILABLE',   5, 1),
-(10, 'Nem rán',                 'Nem rán giòn, 4 cái/phần',                           35000, '/uploads/dishes/nem-ran.jpg',          'AVAILABLE',   4, 1),
-(11, 'Phở bò tái',              'Bánh phở, bò tái, nước dùng ninh xương',             55000, '/uploads/dishes/pho-bo-tai.jpg',       'AVAILABLE',   2, 2),
-(12, 'Phở gà',                  'Gà ta xé, hành lá, chanh',                           50000, '/uploads/dishes/pho-ga.jpg',           'AVAILABLE',   2, 2),
-(13, 'Mì xào hải sản',          'Mì trứng xào tôm, mực, rau cải',                     60000, '/uploads/dishes/mi-xao-hai-san.jpg',   'AVAILABLE',   2, 2),
-(14, 'Trà sữa trân châu',       'Trà sữa, trân châu đen nấu mỗi ngày',                35000, '/uploads/dishes/tra-sua-tran-chau.jpg','AVAILABLE',   3, 2),
-(15, 'Cà phê sữa đá',           'Cà phê phin, sữa đặc',                               25000, '/uploads/dishes/ca-phe-sua-da.jpg',    'AVAILABLE',   3, 2),
-(16, 'Sinh tố bơ',              'Bơ sáp xay với sữa đặc',                             35000, '/uploads/dishes/sinh-to-bo.jpg',       'AVAILABLE',   3, 2),
-(17, 'Bánh flan',               'Flan caramel mềm mịn',                               20000, '/uploads/dishes/banh-flan.jpg',        'AVAILABLE',   5, 2),
-(18, 'Khoai tây chiên',         'Khoai tây chiên giòn, sốt mayonnaise',               30000, '/uploads/dishes/khoai-tay-chien.jpg',  'AVAILABLE',   4, 2),
-(19, 'Gỏi cuốn tôm thịt',       '2 cuốn/phần, nước chấm tương đậu phộng',             40000, '/uploads/dishes/goi-cuon.jpg',         'AVAILABLE',   4, 2),
-(20, 'Cơm chiên dương châu',    'Cơm chiên trứng, lạp xưởng, tôm',                    45000, '/uploads/dishes/com-chien-duong-chau.jpg','AVAILABLE',1, 2),
-(21, 'Bún riêu cua',            'Món theo mùa, hiện tạm ngừng bán',                   50000, '/uploads/dishes/bun-rieu.jpg',         'UNAVAILABLE', 2, 2);
+( 1, 'Cơm tấm sườn nướng',      'Sườn nướng mật ong, kèm dưa leo và nước mắm',        45000, '/database/anh/com-tam-suon.jpg',     'AVAILABLE',   1, 1),
+( 2, 'Cơm tấm sườn bì chả',     'Sườn, bì, chả trứng hấp',                            55000, '/database/anh/com-tam-bi-cha.jpg',   'AVAILABLE',   1, 1),
+( 3, 'Cơm gà xối mỡ',           'Đùi gà giòn da, cơm vàng',                           50000, '/database/anh/com-ga-xoi-mo.jpg',    'AVAILABLE',   1, 1),
+( 4, 'Cơm rang dưa bò',         'Cơm rang với dưa cải và thịt bò xào',                55000, '/database/anh/com-rang-dua-bo.jpg',  'AVAILABLE',   1, 1),
+( 5, 'Bún chả Hà Nội',          'Chả nướng than hoa, bún lá, nước chấm chua ngọt',    50000, '/database/anh/bun-cha.webp',         'AVAILABLE',   2, 1),
+( 6, 'Bún bò Huế',              'Nước dùng sả ớt, giò heo, chả cua',                  55000, '/database/anh/bun-bo-hue.png',       'AVAILABLE',   2, 1),
+( 7, 'Nước chanh',              'Chanh tươi vắt, ít đường',                           15000, '/database/anh/nuoc-chanh.webp',      'AVAILABLE',   3, 1),
+( 8, 'Trà đào cam sả',          'Trà đen, đào ngâm, cam, sả',                         30000, '/database/anh/tra-dao-cam-sa.webp',  'AVAILABLE',   3, 1),
+( 9, 'Chè khúc bạch',           'Khúc bạch, nhãn, hạnh nhân',                         25000, '/database/anh/che-khuc-bach.webp',   'AVAILABLE',   5, 1),
+(10, 'Nem rán',                 'Nem rán giòn, 4 cái/phần',                           35000, '/database/anh/nem-ran.jpg',          'AVAILABLE',   4, 1),
+(11, 'Phở bò tái',              'Bánh phở, bò tái, nước dùng ninh xương',             55000, '/database/anh/pho-bo-tai.jpg',       'AVAILABLE',   2, 2),
+(12, 'Phở gà',                  'Gà ta xé, hành lá, chanh',                           50000, '/database/anh/pho-ga.webp',          'AVAILABLE',   2, 2),
+(13, 'Mì xào hải sản',          'Mì trứng xào tôm, mực, rau cải',                     60000, '/database/anh/mi-xao-hai-san.jpg',   'AVAILABLE',   2, 2),
+(14, 'Trà sữa trân châu',       'Trà sữa, trân châu đen nấu mỗi ngày',                35000, '/database/anh/tra-sua-tran-chau.jpg','AVAILABLE',   3, 2),
+(15, 'Cà phê sữa đá',           'Cà phê phin, sữa đặc',                               25000, '/database/anh/ca-phe-sua-da.webp',   'AVAILABLE',   3, 2),
+(16, 'Sinh tố bơ',              'Bơ sáp xay với sữa đặc',                             35000, '/database/anh/sinh-to-bo.jpg',       'AVAILABLE',   3, 2),
+(17, 'Bánh flan',               'Flan caramel mềm mịn',                               20000, '/database/anh/banh-flan.webp',       'AVAILABLE',   5, 2),
+(18, 'Khoai tây chiên',         'Khoai tây chiên giòn, sốt mayonnaise',               30000, '/database/anh/khoai-tay-chien.jpg',  'AVAILABLE',   4, 2),
+(19, 'Gỏi cuốn tôm thịt',       '2 cuốn/phần, nước chấm tương đậu phộng',             40000, '/database/anh/goi-cuon.jpg',         'AVAILABLE',   4, 2),
+(20, 'Cơm chiên dương châu',    'Cơm chiên trứng, lạp xưởng, tôm',                    45000, '/database/anh/com-chien-duong-chau.jpg','AVAILABLE',1, 2),
+(21, 'Bún riêu cua',            'Món theo mùa, hiện tạm ngừng bán',                   50000, '/database/anh/bun-rieu.jpg',         'UNAVAILABLE', 2, 2);
 
 -- ---------------------------------------------------------------------
 -- GIO_HANG: khách 1 có 2 món (cửa hàng 2), khách 2 giỏ trống, khách 3 có 2 món (cửa hàng 1)
@@ -160,3 +160,6 @@ INSERT INTO DANH_GIA (MaDanhGia, SoSao, BinhLuan, NgayDanhGia, KHACH_HANGMaKhach
 (2, 4, 'Nước chanh vừa miệng, hơi nhiều đá.',                '2026-10-20 13:12:00', 1,  7, 1),
 (3, 5, 'Nước phở đậm vị, bò mềm.',                           '2026-10-21 20:15:00', 2, 11, 2),
 (4, 4, 'Trân châu dai ngon, trà hơi ngọt.',                  '2026-10-21 20:17:00', 2, 14, 2);
+
+SELECT * FROM THANH_TOAN;
+SELECT * FROM MON_AN;
