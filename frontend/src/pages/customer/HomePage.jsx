@@ -22,7 +22,7 @@ export default function HomePage() {
       try {
         const [catRes, dishRes] = await Promise.allSettled([
           menuApi.getCategories(),
-          menuApi.getDishes()
+          menuApi.getDishes({ limit: 50 })
         ]);
 
         if (catRes.status === 'fulfilled' && catRes.value?.data) {
@@ -32,7 +32,8 @@ export default function HomePage() {
         }
 
         if (dishRes.status === 'fulfilled' && dishRes.value?.data) {
-          setDishes(dishRes.value.data);
+          const rawDishes = dishRes.value.data;
+          setDishes(Array.isArray(rawDishes) ? rawDishes : (rawDishes.items || []));
         } else {
           setDishes(initialMockDb.dishes);
         }
@@ -62,8 +63,9 @@ export default function HomePage() {
   };
 
   const filteredDishes = dishes.filter((d) => {
-    const matchCat = !selectedCategory || d.categoryId === selectedCategory || d.DANH_MUCMaDanhMuc === selectedCategory;
-    const matchSearch = !searchTerm.trim() || d.name?.toLowerCase().includes(searchTerm.toLowerCase());
+    const catId = d.category?.id ?? d.categoryId ?? d.DANH_MUCMaDanhMuc;
+    const matchCat = !selectedCategory || catId === selectedCategory;
+    const matchSearch = !searchTerm.trim() || (d.name || d.TenMonAn)?.toLowerCase().includes(searchTerm.toLowerCase());
     return matchCat && matchSearch;
   });
 
@@ -157,36 +159,64 @@ export default function HomePage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-            {filteredDishes.map((dish) => (
-              <div
-                key={dish.id || dish.MaMonAn}
-                className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition flex flex-col justify-between"
-              >
-                <div className="p-5 space-y-2">
-                  <div className="h-32 rounded-xl bg-orange-50 border border-orange-100 flex items-center justify-center text-4xl mb-3">
-                    🍱
-                  </div>
-                  <div className="font-extrabold text-slate-900 text-base leading-snug">
-                    {dish.name || dish.TenMonAn}
-                  </div>
-                  <p className="text-xs text-slate-500 line-clamp-2">
-                    {dish.description || dish.MoTa || 'Món ăn chế biến nóng sốt, thơm ngon vệ sinh.'}
-                  </p>
-                </div>
+            {filteredDishes.map((dish) => {
+              const dishId = dish.id || dish.MaMonAn;
+              const dishName = dish.name || dish.TenMonAn;
+              const dishImage = dish.image || dish.HinhAnh;
 
-                <div className="px-5 pb-5 pt-2 flex items-center justify-between border-t border-slate-50">
-                  <div className="font-black text-orange-600 text-base">
-                    {formatMoney(dish.price || dish.GiaBan)}
+              return (
+                <div
+                  key={dishId}
+                  className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition flex flex-col justify-between"
+                >
+                  <div>
+                    <Link to={`/dishes/${dishId}`} className="block h-40 bg-orange-50 overflow-hidden">
+                      {dishImage ? (
+                        <img
+                          src={dishImage}
+                          alt={dishName}
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                            if (e.currentTarget.nextSibling) e.currentTarget.nextSibling.style.display = 'flex';
+                          }}
+                          className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+                        />
+                      ) : null}
+                      <div
+                        style={{ display: dishImage ? 'none' : 'flex' }}
+                        className="w-full h-full items-center justify-center text-4xl"
+                      >
+                        🍱
+                      </div>
+                    </Link>
+
+                    <div className="p-4 space-y-1.5">
+                      <Link
+                        to={`/dishes/${dishId}`}
+                        className="block font-extrabold text-slate-900 hover:text-orange-600 text-base leading-snug transition-colors"
+                      >
+                        {dishName}
+                      </Link>
+                      <p className="text-xs text-slate-500 line-clamp-2">
+                        {dish.description || dish.MoTa || 'Món ăn chế biến nóng sốt, thơm ngon vệ sinh.'}
+                      </p>
+                    </div>
                   </div>
-                  <button
-                    onClick={() => handleAddToCart(dish)}
-                    className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-orange-600 text-white text-xs font-bold transition flex items-center gap-1 shadow-xs"
-                  >
-                    <span>+</span> Giỏ hàng
-                  </button>
+
+                  <div className="px-4 pb-4 pt-2 flex items-center justify-between border-t border-slate-50">
+                    <div className="font-black text-orange-600 text-base">
+                      {formatMoney(dish.price || dish.GiaBan)}
+                    </div>
+                    <button
+                      onClick={() => handleAddToCart(dish)}
+                      className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-orange-600 text-white text-xs font-bold transition flex items-center gap-1 shadow-xs cursor-pointer"
+                    >
+                      <span>+</span> Giỏ hàng
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

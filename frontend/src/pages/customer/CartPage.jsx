@@ -91,8 +91,17 @@ export default function CartPage() {
                   className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between shadow-xs"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-xl bg-orange-100 flex items-center justify-center text-xl">
-                      🍱
+                    <div className="w-12 h-12 rounded-xl bg-orange-100 overflow-hidden flex items-center justify-center text-xl shrink-0">
+                      {(item.dish?.image || item.image) ? (
+                        <img
+                          src={item.dish?.image || item.image}
+                          alt={dishName}
+                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        '🍱'
+                      )}
                     </div>
                     <div>
                       <div className="font-bold text-slate-900 text-sm">{dishName}</div>

@@ -1,3 +1,5 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
@@ -26,6 +28,10 @@ app.use(express.urlencoded({ extended: true }));
 
 // Ghi log request
 app.use(morgan("dev"));
+
+// Phục vụ ảnh món ăn tĩnh từ thư mục database/anh
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+app.use("/database/anh", express.static(path.resolve(__dirname, "../../database/anh")));
 
 // ---------------------------------------------------------------------
 // Endpoint nhận Webhook từ SePay (Công khai, không yêu cầu JWT)

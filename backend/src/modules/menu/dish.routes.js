@@ -9,7 +9,7 @@ import { ROLES } from '../../common/constants/roles.js';
 const router = Router();
 
 // API Công khai: Khách hàng xem danh sách món ăn
-router.get('/', dishController.getAll);
+router.get('/', validate(searchDishQuerySchema, 'query'), dishController.getAll);
 router.get('/:id', dishController.getById);
 
 // API Quản trị: Bắt buộc Đăng nhập (auth) VÀ Quyền Người bán (authorize)

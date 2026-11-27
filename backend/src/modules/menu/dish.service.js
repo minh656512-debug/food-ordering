@@ -3,13 +3,15 @@ import AppError from '../../common/utils/AppError.js';
 import * as dishMapper from './dish.mapper.js';
 import { toPage } from '../order/order.mapper.js';
 
-export const searchDishes = async ({ keyword, categoryId, shopId, page, limit }) => {
+export const searchDishes = async ({ keyword, categoryId, shopId, page = 1, limit = 10 } = {}) => {
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.max(1, Number(limit) || 10);
   const { rows, total } = await dishRepository.searchPublic(
     { keyword, categoryId, shopId },
-    (page - 1) * limit,
-    limit
+    (safePage - 1) * safeLimit,
+    safeLimit
   );
-  return toPage(rows, total, page, limit, dishMapper.toDishResponse);
+  return toPage(rows, total, safePage, safeLimit, dishMapper.toDishResponse);
 };
 
 export const getDishDetail = async (id) => {

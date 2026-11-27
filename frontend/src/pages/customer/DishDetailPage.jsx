@@ -34,8 +34,19 @@ export default function DishDetailPage() {
 
   const unavailable = dish.status !== 'AVAILABLE';
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 max-w-2xl">
-      <Link to="/" className="text-xs text-orange-600 font-semibold">← Quay lại</Link>
+    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden max-w-2xl">
+      {dish.image && (
+        <div className="h-64 bg-orange-50 overflow-hidden">
+          <img
+            src={dish.image}
+            alt={dish.name}
+            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+            className="w-full h-full object-cover"
+          />
+        </div>
+      )}
+      <div className="p-6 space-y-4">
+        <Link to="/" className="text-xs text-orange-600 font-semibold">← Quay lại</Link>
       <div className="flex flex-wrap gap-2 text-xs">
         {dish.category && <span className="px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 font-semibold">{dish.category.name}</span>}
         {unavailable && <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold">Tạm hết món</span>}
@@ -56,6 +67,7 @@ export default function DishDetailPage() {
         >
           + Thêm vào giỏ
         </button>
+      </div>
       </div>
     </div>
   );
