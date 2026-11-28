@@ -21,6 +21,7 @@ build/
 
 # OS
 .DS_Store
-Thumbs.dbn g r o k . e x e 
- 
- ngrok.exe
+Thumbs.db
+
+# Ngrok
+ngrok.exe

@@ -5,12 +5,15 @@ import Footer from '../components/layout/Footer';
 
 export default function CustomerLayout() {
   const location = useLocation();
-  const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
+  const isFullBleed =
+    location.pathname === '/login' ||
+    location.pathname === '/register' ||
+    location.pathname === '/checkout';
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Header />
-      {isAuthPage ? (
+      {isFullBleed ? (
         <main className="flex-1 w-full flex flex-col p-0 m-0">
           <Outlet />
         </main>
@@ -19,7 +22,7 @@ export default function CustomerLayout() {
           <Outlet />
         </main>
       )}
-      <Footer noMarginTop={isAuthPage} />
+      <Footer noMarginTop={isFullBleed} />
     </div>
   );
 }

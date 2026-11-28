@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { menuApi } from '../../api/menuApi';
 import { initialMockDb } from '../../mocks/mockDatabase';
 import { formatMoney } from '../../utils/formatMoney';
+import { triggerChibiFlyToCart } from '../../utils/chibiCartAnimation';
 import { useAuth } from '../../hooks/useAuth';
 
 export default function HomePage() {
@@ -47,11 +48,16 @@ export default function HomePage() {
     fetchData();
   }, []);
 
-  const handleAddToCart = async (dish) => {
+  const handleAddToCart = async (dish, e) => {
     if (!user) {
       navigate('/login');
       return;
     }
+    const catId = dish.category?.id ?? dish.categoryId ?? dish.DANH_MUCMaDanhMuc;
+    const catObj = categories.find((c) => (c.id || c.MaDanhMuc) === catId);
+    const categoryName = dish.category?.name || catObj?.name || catObj?.TenDanhMuc || '';
+    triggerChibiFlyToCart(e, { ...dish, categoryName });
+
     try {
       await menuApi.addToCart({ dishId: dish.id, quantity: 1 });
       setCartNotice(`Đã thêm "${dish.name}" vào giỏ hàng!`);
@@ -208,7 +214,7 @@ export default function HomePage() {
                       {formatMoney(dish.price || dish.GiaBan)}
                     </div>
                     <button
-                      onClick={() => handleAddToCart(dish)}
+                      onClick={(e) => handleAddToCart(dish, e)}
                       className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-orange-600 text-white text-xs font-bold transition flex items-center gap-1 shadow-xs cursor-pointer"
                     >
                       <span>+</span> Giỏ hàng

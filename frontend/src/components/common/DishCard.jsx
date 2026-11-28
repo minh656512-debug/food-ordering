@@ -33,7 +33,7 @@ export default function DishCard({ dish, onAddToCart }) {
       </div>
       <div className="px-4 pb-4 pt-3 border-t border-slate-100 flex items-center justify-between">
         <span className="font-extrabold text-orange-600">{formatMoney(dish.price)}</span>
-        <button onClick={() => onAddToCart?.(dish)} className="px-3 py-1.5 rounded-xl bg-orange-600 text-white text-xs font-semibold cursor-pointer">
+        <button onClick={(e) => onAddToCart?.(dish, e)} className="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold cursor-pointer transition-colors">
           + Thêm giỏ
         </button>
       </div>

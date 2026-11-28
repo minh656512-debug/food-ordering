@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { menuApi } from '../../api/menuApi';
 import { useAuth } from '../../hooks/useAuth';
 
 const getStoredAvatar = (user) => {
@@ -14,7 +15,34 @@ export default function Header() {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(() => getStoredAvatar(user));
+  const [cartCount, setCartCount] = useState(0);
+  const [badgeGlow, setBadgeGlow] = useState(false);
   const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    if (!user || user.role !== 'CUSTOMER') {
+      setCartCount(0);
+      return;
+    }
+    menuApi
+      .getCart()
+      .then((res) => {
+        const items = res.data?.items || [];
+        const total = items.reduce((s, it) => s + (Number(it.quantity) || 1), 0);
+        setCartCount(total);
+      })
+      .catch(() => {});
+  }, [user, location.pathname]);
+
+  useEffect(() => {
+    const handleCartHit = () => {
+      setCartCount((c) => c + 1);
+      setBadgeGlow(true);
+      setTimeout(() => setBadgeGlow(false), 600);
+    };
+    window.addEventListener('chibi-cart-hit', handleCartHit);
+    return () => window.removeEventListener('chibi-cart-hit', handleCartHit);
+  }, []);
 
   useEffect(() => {
     setAvatarUrl(getStoredAvatar(user));
@@ -79,13 +107,28 @@ export default function Header() {
           <Link to="/search" className="text-slate-600 hover:text-slate-900 transition-colors">
             Tìm món
           </Link>
-          <Link to="/cart" className="text-slate-600 hover:text-slate-900 transition-colors flex items-center gap-1.5">
+          <Link
+            to="/cart"
+            id="cart-icon-target"
+            className="relative text-slate-600 hover:text-slate-900 transition-colors flex items-center gap-1.5 px-2 py-1 rounded-xl"
+          >
             <svg className="w-4 h-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
               <circle cx="9" cy="21" r="1" />
               <circle cx="20" cy="21" r="1" />
               <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
             </svg>
             <span>Giỏ hàng</span>
+            {cartCount > 0 && (
+              <span
+                className={`ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center transition-all duration-300 ${
+                  badgeGlow
+                    ? 'bg-orange-500 text-white scale-125 shadow-[0_0_12px_rgba(249,115,22,0.85)]'
+                    : 'bg-orange-600 text-white'
+                }`}
+              >
+                {cartCount}
+              </span>
+            )}
           </Link>
           <Link to="/orders" className="text-slate-600 hover:text-slate-900 transition-colors">
             Đơn hàng

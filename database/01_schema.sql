@@ -217,11 +217,18 @@ CREATE TABLE THANH_TOAN (
   TrangThai         VARCHAR(30)     NOT NULL DEFAULT 'UNPAID',
   NgayThanhToan     DATETIME        NULL,
   DON_HANGMaDonHang INT             NOT NULL,
+  MaGiaoDichMoMo    VARCHAR(50)     NULL,
+  LienKetThanhToan  VARCHAR(1000)   NULL,
+  MaQR              VARCHAR(1000)   NULL,
+  HetHanLuc         DATETIME        NULL,
+  NguoiXacNhan      INT             NULL,
+  NgayXacNhan       DATETIME        NULL,
   PRIMARY KEY (MaThanhToan),
   CONSTRAINT uq_thanh_toan_ma_giao_dich UNIQUE (MaGiaoDich),
+  CONSTRAINT uq_thanh_toan_ma_giao_dich_momo UNIQUE (MaGiaoDichMoMo),
   CONSTRAINT ck_thanh_toan_so_tien CHECK (SoTien >= 0),
   CONSTRAINT ck_thanh_toan_phuong_thuc
-    CHECK (PhuongThuc IN ('VNPAY', 'COD', 'MOCK')),
+    CHECK (PhuongThuc IN ('VNPAY', 'COD', 'MOCK', 'MOMO', 'SEPAY', 'VIETQR')),
   CONSTRAINT ck_thanh_toan_trang_thai
     CHECK (TrangThai IN ('UNPAID', 'PAID', 'FAILED', 'REFUNDED')),
   CONSTRAINT fk_thanh_toan_don_hang

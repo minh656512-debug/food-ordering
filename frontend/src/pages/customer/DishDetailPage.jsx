@@ -62,8 +62,8 @@ export default function DishDetailPage() {
         <span className="text-xl font-extrabold text-orange-600">{formatMoney(dish.price)}</span>
         <button
           disabled={unavailable}
-          onClick={() => addToCart(dish)}
-          className="px-4 py-2 rounded-xl bg-orange-600 text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
+          onClick={(e) => addToCart(dish, e)}
+          className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
         >
           + Thêm vào giỏ
         </button>
