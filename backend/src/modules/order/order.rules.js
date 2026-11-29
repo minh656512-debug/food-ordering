@@ -9,8 +9,8 @@ export { PAYMENT_METHOD };
 // Trạng thái món ăn (cột MON_AN.TrangThai, do BE2 quản lý). Chỉ món AVAILABLE mới đặt được.
 export const DISH_AVAILABLE = "AVAILABLE";
 
-// Tích điểm: mỗi 10.000 đồng của TongTien được 1 điểm (làm tròn xuống). Nhóm có thể đổi tỉ lệ ở đây.
-export const LOYALTY_VND_PER_POINT = 10000;
+// Quy tắc tích điểm do BE1 quản lý (module account); giữ export ở đây để code cũ không phải đổi.
+export { LOYALTY_VND_PER_POINT, calculateLoyaltyPoints } from "../account/loyalty.rules.js";
 
 // Đơn còn đang xử lý và đơn đã kết thúc (dùng cho màn quản lý và lịch sử của người bán)
 export const ACTIVE_STATUSES = Object.freeze([
@@ -53,7 +53,3 @@ export const calculateTotal = (items) =>
         }
         return sum + price * quantity;
     }, 0);
-
-// Điểm tích lũy khi đơn hoàn tất
-export const calculateLoyaltyPoints = (totalAmount) =>
-    Math.max(0, Math.floor(Number(totalAmount) / LOYALTY_VND_PER_POINT));

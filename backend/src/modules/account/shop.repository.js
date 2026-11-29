@@ -10,6 +10,16 @@ export const findById = (id, db = prisma) => db.shop.findUnique({ where: { id } 
 export const findLatestBySellerId = (sellerId, db = prisma) =>
     db.shop.findFirst({ where: { sellerId }, orderBy: { id: "desc" } });
 
+export const update = (id, data, db = prisma) => db.shop.update({ where: { id }, data });
+
+// Đổi trạng thái CÓ ĐIỀU KIỆN (xem auth.repository.updateStatusIf). `data` gồm status và có thể rejectReason.
+export const updateStatusIf = async (id, fromStatuses, data, db = prisma) => {
+    const result = await db.shop.updateMany({
+        where: { id, status: { in: fromStatuses } },
+        data
+    });
+    return result.count;
+};
 
 // ---- API công khai: chỉ cửa hàng đang mở (OPEN) ----
 export const searchOpen = async ({ keyword }, skip, take, db = prisma) => {

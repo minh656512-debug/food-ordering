@@ -128,9 +128,6 @@ const orderRepository = {
         return 1;
     },
     findPage: async () => ({ rows: [], total: 0 }),
-    addLoyaltyPoints: async (customerId, points) => {
-        db.customers[customerId].loyaltyPoints += points;
-    }
 };
 
 const paymentRepository = {
@@ -174,6 +171,13 @@ const refundRepository = {
 
 mock.module("../src/config/prisma.js", { defaultExport: { $transaction: (fn) => fn({}) } });
 mock.module("../src/modules/order/order.repository.js", { namedExports: orderRepository });
+mock.module("../src/modules/account/customer.repository.js", {
+    namedExports: {
+        addLoyaltyPoints: async (customerId, points) => {
+            db.customers[customerId].loyaltyPoints += points;
+        }
+    }
+});
 mock.module("../src/modules/order/payment.repository.js", { namedExports: paymentRepository });
 mock.module("../src/modules/order/refund.repository.js", { namedExports: refundRepository });
 mock.module("../src/modules/account/shop.repository.js", {

@@ -10,11 +10,11 @@ import {
     getSellerShop,
     orderNotFound
 } from "./order.access.js";
+import { awardLoyaltyPoints } from "../account/customer.service.js";
 import * as orderMapper from "./order.mapper.js";
 import * as orderRepository from "./order.repository.js";
 import {
     ACTIVE_STATUSES,
-    calculateLoyaltyPoints,
     calculateTotal,
     CUSTOMER_CANCELLABLE,
     DISH_AVAILABLE,
@@ -232,19 +232,10 @@ export const changeOrderStatus = async (sellerId, orderId, action) => {
 
        
 if (action === "complete") {
-    await paymentRepository.markCodPaidByOrderId(orderId, tx);
-    // Cộng điểm tích lũy đúng một lần
-    const points = calculateLoyaltyPoints(current.totalAmount);
-
-    if (points > 0) {
-        await orderRepository.addLoyaltyPoints(
-            current.customerId,
-            points,
-            tx
-        );
-    }
-}
-
+            await paymentRepository.markCodPaidByOrderId(orderId, tx);
+            // Cộng điểm tích lũy (hàm của BE1). Đơn chỉ sang COMPLETED được một lần nên chỉ cộng một lần.
+            await awardLoyaltyPoints(current.customerId, current.totalAmount, tx);
+        }
 
         return orderRepository.findDetailById(orderId, tx);
     });

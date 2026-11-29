@@ -41,3 +41,49 @@ export const getShopDetail = async (id) => {
     }
     return toPublicShop(shop);
 };
+
+// ---------------------------------------------------------------------
+// Người bán quản lý cửa hàng của chính mình (ShopInfoPage)
+// Không nhận shopId từ client: cửa hàng luôn lấy từ tài khoản đang đăng nhập,
+// nên người bán không thể sửa cửa hàng của người khác.
+// ---------------------------------------------------------------------
+
+const findMyShopOrFail = async (accountId) => {
+    const seller = await sellerRepository.findByAccountId(accountId);
+    if (!seller) {
+        throw new AppError(404, "SELLER_NOT_FOUND", "Không tìm thấy hồ sơ người bán");
+    }
+    const shop = await shopRepository.findLatestBySellerId(seller.id);
+    if (!shop) {
+        throw new AppError(404, "SHOP_NOT_FOUND", "Bạn chưa đăng ký cửa hàng");
+    }
+    return shop;
+};
+
+// Cửa hàng chờ duyệt hoặc bị từ chối thì chưa được sửa thông tin / mở cửa
+const assertApproved = (shop) => {
+    if (shop.status === SHOP_STATUS.PENDING_APPROVAL || shop.status === SHOP_STATUS.REJECTED) {
+        throw new AppError(403, "SHOP_NOT_APPROVED", "Cửa hàng của bạn chưa được duyệt");
+    }
+};
+
+// Xem cửa hàng của tôi ở mọi trạng thái (để hiện cả trạng thái chờ duyệt, lý do từ chối)
+export const getMyShop = async (accountId) =>
+    shopMapper.toShopResponse(await findMyShopOrFail(accountId));
+
+export const updateMyShop = async (accountId, data) => {
+    const shop = await findMyShopOrFail(accountId);
+    assertApproved(shop);
+    const updated = await shopRepository.update(shop.id, data);
+    return shopMapper.toShopResponse(updated);
+};
+
+// Mở / đóng cửa. Cửa hàng CLOSED: khách không thấy ở danh sách công khai và không đặt được món
+// (shop.repository.searchOpen, dish.repository và order.service đều chỉ nhận cửa hàng OPEN).
+export const changeMyShopStatus = async (accountId, status) => {
+    const shop = await findMyShopOrFail(accountId);
+    assertApproved(shop);
+    if (shop.status === status) return shopMapper.toShopResponse(shop); // đã đúng trạng thái, không cần ghi
+    const updated = await shopRepository.update(shop.id, { status });
+    return shopMapper.toShopResponse(updated);
+};

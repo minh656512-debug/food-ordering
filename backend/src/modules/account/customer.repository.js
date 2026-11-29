@@ -21,3 +21,8 @@ export const create = (data, db = prisma) => db.customer.create({ data });
 
 export const update = (id, data, db = prisma) =>
     db.customer.update({ where: { id }, data, include: withAccount });
+
+// Cộng thêm điểm bằng increment của database (an toàn khi hai đơn hoàn tất cùng lúc,
+// không đọc rồi ghi lại như cách `points = old + n`).
+export const addLoyaltyPoints = (id, points, db = prisma) =>
+    db.customer.update({ where: { id }, data: { loyaltyPoints: { increment: points } } });

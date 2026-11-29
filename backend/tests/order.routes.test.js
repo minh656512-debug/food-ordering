@@ -11,6 +11,7 @@ mock.module("@prisma/client", {
         PrismaClient: class {
             customer = { findUnique: async () => ({ id: 1 }) };
             seller = { findUnique: async () => ({ id: 5 }) };
+            account = { findUnique: async () => ({ id: 1, status: "ACTIVE" }) };
             $connect = async () => {};
         }
     }

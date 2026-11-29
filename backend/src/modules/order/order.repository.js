@@ -82,12 +82,3 @@ export const deleteCartItems = (cartId, db = prisma) =>
 
 export const resetCartSubtotal = (cartId, db = prisma) =>
     db.cart.update({ where: { id: cartId }, data: { subtotal: 0 } });
-
-// Cộng điểm tích lũy cho khách (cột KHACH_HANG.DiemTichLuy, bảng của BE1).
-// Kế hoạch giao BE1 cung cấp hàm cộng điểm; BE1 chưa có nên tạm đặt ở đây.
-// Khi BE1 có hàm riêng, chỉ cần đổi nơi gọi trong order.service.js.
-export const addLoyaltyPoints = (customerId, points, db = prisma) =>
-    db.customer.update({
-        where: { id: customerId },
-        data: { loyaltyPoints: { increment: points } }
-    });

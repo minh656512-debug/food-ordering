@@ -16,3 +16,18 @@ export const getAll = asyncHandler(async (req, res) => {
 export const getById = asyncHandler(async (req, res) => {
     res.json(ok(await shopService.getShopDetail(parseId(req.params.id, "Mã cửa hàng"))));
 });
+
+// ---- Người bán quản lý cửa hàng của mình ----
+export const getMine = asyncHandler(async (req, res) => {
+    res.json(ok(await shopService.getMyShop(req.user.accountId)));
+});
+
+export const updateMine = asyncHandler(async (req, res) => {
+    const data = await shopService.updateMyShop(req.user.accountId, req.body);
+    res.json(ok(data, "Cập nhật cửa hàng thành công"));
+});
+
+export const changeMineStatus = asyncHandler(async (req, res) => {
+    const data = await shopService.changeMyShopStatus(req.user.accountId, req.body.status);
+    res.json(ok(data, data.status === "OPEN" ? "Cửa hàng đã mở cửa" : "Cửa hàng đã đóng cửa"));
+});

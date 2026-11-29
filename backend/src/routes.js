@@ -8,6 +8,9 @@ import authRoutes from "./modules/account/auth.routes.js";
 import customerRoutes from "./modules/account/customer.routes.js";
 import sellerRoutes from "./modules/account/seller.routes.js";
 import shopRoutes from "./modules/account/shop.routes.js";
+import shopSellerRoutes from "./modules/account/shop.seller.routes.js";
+import sellerAdminRoutes from "./modules/account/seller.admin.routes.js";
+import accountAdminRoutes from "./modules/account/account.admin.routes.js";
 import categoryRoutes from "./modules/menu/category.routes.js"
 import dishRoutes from "./modules/menu/dish.routes.js";
 import cartRoutes from "./modules/menu/cart.routes.js";
@@ -51,6 +54,10 @@ router.use("/accounts", accountRoutes);
 router.use("/customers", customerRoutes);
 router.use("/sellers", sellerRoutes);
 router.use("/shops", shopRoutes);
+// Giai đoạn 3: duyệt người bán, quản lý tài khoản (ADMIN) và quản lý cửa hàng của tôi (SELLER)
+router.use("/admin/sellers", sellerAdminRoutes);
+router.use("/admin/accounts", accountAdminRoutes);
+router.use("/seller/shop", shopSellerRoutes);
 
 // module menu (BE2) và module order (BE3): mỗi người thêm router của mình vào đây
 // router.use("/dishes", dishRoutes);
