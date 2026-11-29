@@ -514,7 +514,7 @@ export default function CheckoutPage() {
   };
 
   return (
-    <div className="relative min-h-[calc(100vh-4rem)] w-full overflow-hidden flex items-center justify-center py-10 px-4 sm:px-6 lg:px-8 select-none">
+    <div className="relative min-h-screen w-full overflow-hidden flex items-center justify-center pt-24 pb-12 px-4 sm:px-6 lg:px-8 select-none">
       {/* LỚP 1: Ảnh nền 3D tòa tháp & hoa anh đào (Parallax ngược hướng chuột, nằm trong khung main để không che Footer) */}
       <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
         <div

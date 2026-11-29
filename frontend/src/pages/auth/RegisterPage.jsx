@@ -48,7 +48,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="relative w-full flex-1 flex items-center justify-center lg:justify-start py-10 px-4 sm:px-8 lg:pl-12 xl:pl-20 min-h-[calc(100vh-4rem)] overflow-hidden bg-white">
+    <div className="relative w-full flex-1 flex items-center justify-center lg:justify-start pt-24 pb-10 px-4 sm:px-8 lg:pl-12 xl:pl-20 min-h-screen overflow-hidden bg-white">
       {/* Background hình ảnh món ăn Việt Nam toàn màn hình */}
       <div
         className="absolute inset-0 bg-cover bg-center bg-no-repeat pointer-events-none"
