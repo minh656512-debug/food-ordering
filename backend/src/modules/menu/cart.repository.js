@@ -19,8 +19,28 @@ export const createCart = async (customerId) => {
 };
 
 export const addCartItem = async (data) => {
-  return await prisma.cartItem.create({
-    data: data
+  return await prisma.cartItem.upsert({
+    where: {
+      cartId_dishId: {
+        cartId: Number(data.cartId),
+        dishId: Number(data.dishId)
+      }
+    },
+    update: {
+      quantity: { increment: Number(data.quantity) || 1 }
+    },
+    create: {
+      cartId: Number(data.cartId),
+      dishId: Number(data.dishId),
+      quantity: Number(data.quantity) || 1
+    }
+  });
+};
+
+export const updateCartItemQuantity = async (itemId, quantity) => {
+  return await prisma.cartItem.update({
+    where: { id: Number(itemId) },
+    data: { quantity: Number(quantity) }
   });
 };
 

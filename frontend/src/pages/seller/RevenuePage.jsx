@@ -1,22 +1,287 @@
-import React from 'react';
-import { initialMockDb } from '../../mocks/mockDatabase';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
+import {
+  Ban,
+  BarChart3,
+  Receipt,
+  ShoppingBag,
+  TrendingUp,
+  Utensils,
+  Wallet,
+} from 'lucide-react';
+import { sellerApi } from '../../api/sellerApi';
 import { formatMoney } from '../../utils/formatMoney';
+import {
+  AdminErrorBanner,
+  AdminKpiCard,
+  AdminPageHeader,
+} from '../../components/admin/AdminUi';
+
+const PRESETS = [
+  { key: 'today', label: 'Hôm nay' },
+  { key: '7days', label: '7 ngày qua' },
+  { key: 'month', label: 'Tháng này' },
+];
+
+const formatDay = (iso) => {
+  const parts = String(iso || '').split('-');
+  return parts.length === 3 ? `${parts[2]}/${parts[1]}` : iso;
+};
+
+function DailyBarChart({ series = [], reduce }) {
+  const [hoveredIdx, setHoveredIdx] = useState(null);
+  const visible = useMemo(() => series.slice(-14), [series]);
+  const maxRevenue = useMemo(
+    () => Math.max(10000, ...visible.map((d) => Number(d.revenue) || 0)),
+    [visible]
+  );
+
+  if (visible.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 py-14 text-slate-400">
+        <BarChart3 className="h-9 w-9 text-orange-300" />
+        <p className="mt-2 text-sm font-medium text-slate-600">Chưa có doanh thu phát sinh trong khoảng này</p>
+        <p className="text-xs text-slate-400">Hãy chọn khoảng 7 ngày qua hoặc Tháng này để xem thêm.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+        <span className="font-medium text-slate-700">Doanh thu theo ngày (VNĐ)</span>
+        {hoveredIdx !== null && visible[hoveredIdx] && (
+          <span className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-1 font-medium text-slate-800 tabular-nums">
+            Ngày <strong className="text-[#EA580C]">{formatDay(visible[hoveredIdx].period)}</strong>:
+            {' '}<strong>{formatMoney(visible[hoveredIdx].revenue)}</strong> ({visible[hoveredIdx].orders} đơn)
+          </span>
+        )}
+      </div>
+
+      <div className="relative h-56 flex items-end gap-2 sm:gap-3 pt-6 overflow-x-auto pb-1 border-t border-dashed border-slate-100">
+        {visible.map((pt, idx) => {
+          const pct = Math.round(((Number(pt.revenue) || 0) / maxRevenue) * 100);
+          const isHovered = hoveredIdx === idx;
+          return (
+            <div
+              key={pt.period}
+              onMouseEnter={() => setHoveredIdx(idx)}
+              onMouseLeave={() => setHoveredIdx(null)}
+              className="group relative flex-1 min-w-[44px] h-full flex flex-col justify-end items-center cursor-pointer"
+            >
+              {isHovered && (
+                <div className="pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] text-white shadow-md">
+                  <span className="tabular-nums font-semibold">{formatMoney(pt.revenue)}</span>
+                  <span className="ml-1.5 text-slate-300">({pt.orders} đơn)</span>
+                </div>
+              )}
+
+              <div className="w-full max-w-[42px] h-[calc(100%-2rem)] flex items-end">
+                <motion.div
+                  initial={reduce ? false : { height: 0 }}
+                  animate={{ height: `${pt.revenue > 0 ? Math.max(pct, 8) : 3}%` }}
+                  transition={reduce ? { duration: 0 } : { duration: 0.35, delay: idx * 0.03 }}
+                  className={`w-full rounded-t-lg transition-colors ${
+                    isHovered ? 'bg-orange-700' : 'bg-[#EA580C]'
+                  }`}
+                />
+              </div>
+
+              <span
+                className={`mt-2 text-[11px] tabular-nums ${
+                  isHovered ? 'font-semibold text-[#EA580C]' : 'text-slate-500'
+                }`}
+              >
+                {formatDay(pt.period)}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export default function RevenuePage() {
+  const reduce = useReducedMotion();
+  const [preset, setPreset] = useState('7days');
+  const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [fromMock, setFromMock] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await sellerApi.getShopRevenue(preset);
+      setReport(res?.data || null);
+      setFromMock(!!res?.fromMock);
+    } catch (e) {
+      setError(e?.message || 'Không thể tải báo cáo doanh thu cửa hàng.');
+    } finally {
+      setLoading(false);
+    }
+  }, [preset]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const summary = report?.summary || {
+    totalRevenue: 0,
+    totalOrders: 0,
+    averageOrderValue: 0,
+    cancelledOrders: 0,
+    cancelRate: 0,
+  };
+  const series = report?.series || [];
+  const topDishes = report?.topDishes || [];
+  const maxDishQty = Math.max(1, ...topDishes.map((d) => Number(d.quantity) || 0));
+
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-      <h1 className="text-xl font-bold text-slate-900">Thống kê doanh thu cửa hàng (Use Case 19)</h1>
-      <p className="text-xs text-slate-500">
-        Component <code>RevenuePage</code> kết nối trực tiếp với tầng <code>src/api/</code> và <code>src/mocks/mockDatabase.js</code>.
-      </p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
-        {initialMockDb.dishes.slice(0, 6).map((dish) => (
-          <div key={dish.id} className="p-4 rounded-xl border border-slate-200">
-            <div className="font-bold text-slate-900">{dish.name}</div>
-            <div className="text-xs text-slate-500 mt-1">{dish.description}</div>
-            <div className="text-sm font-extrabold text-orange-600 mt-2">{formatMoney(dish.price)}</div>
+    <div className="space-y-6">
+      <AdminPageHeader
+        title="Thống kê doanh thu"
+        subtitle={
+          report?.shopName
+            ? `Theo dõi hiệu quả bán hàng và món ăn bán chạy tại ${report.shopName}.`
+            : 'Theo dõi doanh thu, giá trị đơn trung bình và danh sách món bán chạy nhất.'
+        }
+        fromMock={fromMock}
+        loading={loading}
+        onRefresh={load}
+        actions={
+          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+            {PRESETS.map((p) => {
+              const active = preset === p.key;
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => setPreset(p.key)}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    active ? 'bg-[#EA580C] text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
           </div>
-        ))}
+        }
+      />
+
+      <AdminErrorBanner error={error} onRetry={load} />
+
+      {/* 4 thẻ KPI doanh thu */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <AdminKpiCard
+          icon={Wallet}
+          label="Doanh thu thuần"
+          value={loading && !report ? '—' : formatMoney(summary.totalRevenue)}
+          hint="Tính trên các đơn hoàn tất đã thanh toán"
+          accent="orange"
+        />
+        <AdminKpiCard
+          icon={ShoppingBag}
+          label="Tổng đơn thành công"
+          value={loading && !report ? '—' : (summary.totalOrders || 0).toLocaleString('vi-VN')}
+          hint="Đơn đã giao và thu tiền thành công"
+          accent="emerald"
+        />
+        <AdminKpiCard
+          icon={Receipt}
+          label="Giá trị đơn trung bình"
+          value={loading && !report ? '—' : formatMoney(summary.averageOrderValue)}
+          hint="Doanh thu thuần / số đơn thành công"
+          accent="sky"
+        />
+        <AdminKpiCard
+          icon={Ban}
+          label="Tỷ lệ hủy đơn"
+          value={loading && !report ? '—' : `${summary.cancelRate ?? 0}%`}
+          hint={`${summary.cancelledOrders || 0} đơn hủy hoặc từ chối`}
+          accent="amber"
+        />
+      </div>
+
+      {/* Biểu đồ + Món bán chạy nhất */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <section className="lg:col-span-7 rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <TrendingUp className="h-4 w-4 text-[#EA580C]" />
+                Biểu đồ doanh thu theo ngày
+              </h2>
+              {report?.range && (
+                <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                  Từ {formatDay(report.range.from)} đến {formatDay(report.range.to)}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {loading && !report ? (
+            <div className="h-56 w-full rounded-xl bg-slate-100" />
+          ) : (
+            <DailyBarChart series={series} reduce={reduce} />
+          )}
+        </section>
+
+        <section className="lg:col-span-5 rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs flex flex-col">
+          <div className="flex items-center gap-2 border-b border-slate-100 pb-3.5">
+            <Utensils className="h-4 w-4 text-[#EA580C]" />
+            <h2 className="text-base font-bold text-slate-900">Món bán chạy nhất</h2>
+          </div>
+
+          <div className="mt-4 flex-1 overflow-x-auto">
+            {loading && !report ? (
+              <div className="space-y-3">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-10 rounded-xl bg-slate-100" />
+                ))}
+              </div>
+            ) : topDishes.length === 0 ? (
+              <p className="py-12 text-center text-sm text-slate-400">Chưa có món nào bán trong kỳ.</p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs font-semibold text-slate-400">
+                  <tr>
+                    <th className="pb-2.5">Tên món</th>
+                    <th className="pb-2.5 text-right">Đã bán</th>
+                    <th className="pb-2.5 text-right">Doanh thu</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {topDishes.map((dish, idx) => {
+                    const share = Math.round(((Number(dish.quantity) || 0) / maxDishQty) * 100);
+                    return (
+                      <tr key={dish.dishId ?? idx}>
+                        <td className="py-3 pr-3">
+                          <div className="font-medium text-slate-800">{dish.name}</div>
+                          <div className="mt-1.5 h-1.5 w-full max-w-[140px] overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className="h-full rounded-full bg-[#EA580C]"
+                              style={{ width: `${Math.max(share, 8)}%` }}
+                            />
+                          </div>
+                        </td>
+                        <td className="py-3 text-right font-medium text-slate-700 tabular-nums">
+                          {dish.quantity}
+                        </td>
+                        <td className="py-3 text-right font-semibold text-[#EA580C] tabular-nums">
+                          {formatMoney(dish.revenue)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </section>
       </div>
     </div>
   );

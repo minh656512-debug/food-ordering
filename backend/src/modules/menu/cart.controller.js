@@ -19,6 +19,13 @@ export const addToCart = asyncHandler(async (req, res) => {
   res.status(201).json(ok(newItem, "Đã thêm vào giỏ hàng"));
 });
 
+export const updateItem = asyncHandler(async (req, res) => {
+    const itemId = req.params.id;
+    const { quantity } = req.body;
+    const updated = await cartService.updateItemQuantity(itemId, quantity);
+    res.status(200).json(ok(updated, "Cập nhật số lượng thành công"));
+});
+
 export const removeItem = asyncHandler(async (req, res) => {
     const itemId = req.params.id;
     await cartService.removeItem(itemId);

@@ -51,6 +51,17 @@ export const addItemToCart = async (customerId, dishId, quantity) => {
     return await cartRepository.addCartItem(itemData);
 };
 
+export const updateItemQuantity = async (itemId, quantity) => {
+    const qty = Number(quantity);
+    if (!Number.isInteger(qty)) {
+        throw new AppError(400, 'INVALID_QUANTITY', 'Số lượng không hợp lệ');
+    }
+    if (qty <= 0) {
+        return await cartRepository.removeCartItem(itemId);
+    }
+    return await cartRepository.updateCartItemQuantity(itemId, qty);
+};
+
 export const removeItem = async (itemId) => {
     return await cartRepository.removeCartItem(itemId);
 };

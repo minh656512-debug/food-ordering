@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search } from 'lucide-react';
 import { menuApi } from '../../api/menuApi';
 import { initialMockDb } from '../../mocks/mockDatabase';
 import { triggerChibiFlyToCart } from '../../utils/chibiCartAnimation';
 import { useAuth } from '../../hooks/useAuth';
 import GlassDishShowcaseCard from '../../components/common/GlassDishShowcaseCard';
+import SmartSearchBar from '../../components/common/SmartSearchBar';
+import { matchesQuery } from '../../utils/searchUtils';
 
 export default function HomePage() {
   const { user } = useAuth();
@@ -17,6 +18,7 @@ export default function HomePage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
   const [cartNotice, setCartNotice] = useState('');
+  const resultsRef = useRef(null);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -87,21 +89,34 @@ export default function HomePage() {
   const filteredDishes = dishes.filter((d) => {
     const catId = d.category?.id ?? d.categoryId ?? d.DANH_MUCMaDanhMuc;
     const matchCat = !selectedCategory || catId === selectedCategory;
-    const matchSearch =
-      !searchTerm.trim() ||
-      (d.name || d.TenMonAn)?.toLowerCase().includes(searchTerm.toLowerCase());
+    // Lọc không phân biệt hoa thường & dấu tiếng Việt (đồng bộ với gợi ý Autocomplete)
+    const matchSearch = !searchTerm.trim() || matchesQuery(d.name || d.TenMonAn || '', searchTerm);
     return matchCat && matchSearch;
   });
+
+  // Chọn gợi ý / lịch sử / Enter: lọc lưới món theo từ khóa và cuộn mượt tới khu vực kết quả
+  const handleSmartSearch = (term, dish) => {
+    setSearchTerm(term);
+    if (dish) setSelectedCategory(null);
+    if (!term) return;
+    requestAnimationFrame(() => {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      resultsRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    });
+  };
 
   return (
     <div className="space-y-8 pt-2 pb-6">
       {/* 3. Hero Banner cam + Thanh tìm kiếm kính mờ 3D phát sáng ánh kim */}
-      <div className="rounded-3xl p-7 sm:p-9 text-white relative overflow-hidden border border-amber-200/40 shadow-[0_22px_55px_rgba(0,0,0,0.55)] bg-orange-600">
-        <div
-          className="absolute inset-0 bg-cover bg-center bg-no-repeat pointer-events-none"
-          style={{ backgroundImage: "url('/bartner.png')" }}
-        />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#221208]/75 via-[#612708]/40 to-transparent pointer-events-none" />
+      {/* Không dùng overflow-hidden ở khung ngoài để dropdown gợi ý tràn ra ngoài banner */}
+      <div className="rounded-3xl p-7 sm:p-9 text-white relative z-30 border border-amber-200/40 shadow-[0_22px_55px_rgba(0,0,0,0.55)] bg-orange-600">
+        <div className="absolute inset-0 rounded-3xl overflow-hidden pointer-events-none">
+          <div
+            className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+            style={{ backgroundImage: "url('/bartner.png')" }}
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#221208]/75 via-[#612708]/40 to-transparent" />
+        </div>
 
         <div className="relative z-10 max-w-xl space-y-3.5">
           <span className="inline-block px-3.5 py-1 rounded-full bg-black/30 border border-amber-200/35 text-xs font-semibold text-amber-100 backdrop-blur-sm">
@@ -114,22 +129,15 @@ export default function HomePage() {
             Thưởng thức hàng trăm món cơm tấm, bún phở, trà sữa từ các quán ăn uy tín nhất.
           </p>
 
-          {/* Thanh tìm kiếm kính mờ 3D viền vàng kim phát sáng */}
+          {/* Thanh tìm kiếm thông minh kính mờ 3D viền vàng kim (gợi ý theo ký tự + lịch sử) */}
           <div className="pt-2">
-            <div className="relative max-w-md group rounded-full p-[1px] transition-all duration-300">
-              <div className="relative flex items-center rounded-full backdrop-blur-md bg-white/15 border-2 border-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.55)] focus-within:bg-white/25 focus-within:border-amber-200 focus-within:shadow-[0_0_32px_rgba(251,191,36,0.88)] transition-all duration-300">
-                <Search
-                  className="w-5 h-5 text-amber-300 ml-4 shrink-0 drop-shadow-[0_0_6px_rgba(251,191,36,0.7)]"
-                  strokeWidth={2}
-                />
-                <input
-                  type="text"
-                  placeholder="Tìm kiếm món ăn yêu thích..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full bg-transparent px-3.5 py-3 text-white placeholder-amber-50/80 text-sm focus:outline-none"
-                />
-              </div>
+            <div className="relative max-w-md p-[1px]">
+              <SmartSearchBar
+                value={searchTerm}
+                onChange={setSearchTerm}
+                onSearch={handleSmartSearch}
+                dishes={dishes}
+              />
             </div>
           </div>
         </div>
@@ -184,7 +192,7 @@ export default function HomePage() {
       </div>
 
       {/* 5. Món ngon nổi bật (Lưới Tủ Kính 3D Lấp Lánh) */}
-      <div className="space-y-4">
+      <div ref={resultsRef} className="space-y-4 scroll-mt-24">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-white drop-shadow-sm">
             {selectedCategory ? 'Món ăn theo danh mục' : 'Món ngon nổi bật'} ({filteredDishes.length})

@@ -70,6 +70,10 @@ export const menuApi = {
     if (USE_MOCK) return { success: true, message: 'Đã thêm vào giỏ hàng', data: payload };
     return axiosClient.post('/carts', payload); // payload: { dishId, quantity }
   },
+  async updateCartItem(itemId, quantity) {
+    if (USE_MOCK) return { success: true, data: { id: itemId, quantity } };
+    return axiosClient.patch(`/cart/items/${itemId}`, { quantity });
+  },
   async removeFromCart(itemId) {
     if (USE_MOCK) return { success: true };
     return axiosClient.delete(`/cart/items/${itemId}`);
@@ -81,5 +85,17 @@ export const menuApi = {
   async createReview(dishId, payload) {
     if (USE_MOCK) return { success: true, data: payload };
     return axiosClient.post(`/dishes/${dishId}/reviews`, payload);
+  },
+  async createCategory(payload) {
+    if (USE_MOCK) return { success: true, data: { id: Date.now(), ...payload } };
+    return axiosClient.post('/categories', { name: payload.name, description: payload.description || '' });
+  },
+  async updateCategory(id, payload) {
+    if (USE_MOCK) return { success: true, data: { id, ...payload } };
+    return axiosClient.put(`/categories/${id}`, { name: payload.name, description: payload.description || '' });
+  },
+  async deleteCategory(id) {
+    if (USE_MOCK) return { success: true };
+    return axiosClient.delete(`/categories/${id}`);
   },
 };

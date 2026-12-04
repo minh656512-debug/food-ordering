@@ -1,0 +1,55 @@
+import { ORDER_STATUS } from "../../common/constants/orderStatus.js";
+import { PAYMENT_METHOD } from "../../common/constants/paymentStatus.js";
+
+export { PAYMENT_METHOD };
+
+// Quy tắc nghiệp vụ thuần của module order (không đụng database) để dễ kiểm thử đơn vị.
+
+
+// Trạng thái món ăn (cột MON_AN.TrangThai, do BE2 quản lý). Chỉ món AVAILABLE mới đặt được.
+export const DISH_AVAILABLE = "AVAILABLE";
+
+// Quy tắc tích điểm do BE1 quản lý (module account); giữ export ở đây để code cũ không phải đổi.
+export { LOYALTY_VND_PER_POINT, calculateLoyaltyPoints } from "../account/loyalty.rules.js";
+
+// Đơn còn đang xử lý và đơn đã kết thúc (dùng cho màn quản lý và lịch sử của người bán)
+export const ACTIVE_STATUSES = Object.freeze([
+    ORDER_STATUS.PENDING,
+    ORDER_STATUS.CONFIRMED,
+    ORDER_STATUS.PREPARING,
+    ORDER_STATUS.DELIVERING
+]);
+export const HISTORY_STATUSES = Object.freeze([
+    ORDER_STATUS.COMPLETED,
+    ORDER_STATUS.CANCELLED,
+    ORDER_STATUS.REJECTED
+]);
+
+// Khách chỉ hủy được khi đơn còn chờ xác nhận
+export const CUSTOMER_CANCELLABLE = Object.freeze([ORDER_STATUS.PENDING]);
+
+// Người bán chỉ từ chối được đơn chưa bắt đầu chuẩn bị
+export const SELLER_REJECTABLE = Object.freeze([ORDER_STATUS.PENDING, ORDER_STATUS.CONFIRMED]);
+
+// Người bán chuyển trạng thái theo đúng thứ tự, không nhảy cóc
+export const SELLER_TRANSITIONS = Object.freeze({
+    confirm: { from: ORDER_STATUS.PENDING, to: ORDER_STATUS.CONFIRMED, label: "xác nhận" },
+    prepare: { from: ORDER_STATUS.CONFIRMED, to: ORDER_STATUS.PREPARING, label: "chuẩn bị" },
+    deliver: { from: ORDER_STATUS.PREPARING, to: ORDER_STATUS.DELIVERING, label: "giao" },
+    complete: { from: ORDER_STATUS.DELIVERING, to: ORDER_STATUS.COMPLETED, label: "hoàn tất" }
+});
+
+// Tổng tiền = tổng (đơn giá x số lượng). Tính bằng số nguyên đồng (cột DECIMAL(19,0)).
+// items: [{ price, quantity }] với price có thể là Number hoặc Decimal của Prisma.
+export const calculateTotal = (items) =>
+    items.reduce((sum, item) => {
+        const price = Number(item.price);
+        const { quantity } = item;
+        if (!Number.isInteger(quantity) || quantity < 1) {
+            throw new RangeError("Số lượng phải là số nguyên từ 1 trở lên");
+        }
+        if (!Number.isFinite(price) || price < 0) {
+            throw new RangeError("Đơn giá không hợp lệ");
+        }
+        return sum + price * quantity;
+    }, 0);

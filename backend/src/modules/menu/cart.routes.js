@@ -10,6 +10,8 @@ router.use(auth);
 router.get('/', cartController.getCart);
 router.post('/', cartController.addToCart);
 router.post('/items', cartController.addToCart);
+router.patch('/items/:id', cartController.updateItem);
+router.put('/items/:id', cartController.updateItem);
 router.delete('/items/:id', cartController.removeItem);
 router.delete('/:id', cartController.removeItem);
 
