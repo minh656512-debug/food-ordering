@@ -5,13 +5,13 @@ SET NAMES utf8mb4;
 -- TAI_KHOAN: 1 admin, 3 khách hàng, 3 người bán
 -- ---------------------------------------------------------------------
 INSERT INTO TAI_KHOAN (MaTaiKhoan, TenDangNhap, MatKhau, VaiTro, TrangThai, NgayTao) VALUES
-(1, 'admin',    '$2b$10$DMo5fR9kP28ZsaHf7Pbfh..nu0Y0qBwmfhfoHBG7sR0Xir0k09zue', 'ADMIN',    'ACTIVE',           '2026-10-01 08:00:00'),
-(2, 'kh_an',    '$2b$10$DMo5fR9kP28ZsaHf7Pbfh..nu0Y0qBwmfhfoHBG7sR0Xir0k09zue', 'CUSTOMER', 'ACTIVE',           '2026-10-05 09:00:00'),
-(3, 'kh_binh',  '$2b$10$DMo5fR9kP28ZsaHf7Pbfh..nu0Y0qBwmfhfoHBG7sR0Xir0k09zue', 'CUSTOMER', 'ACTIVE',           '2026-10-06 10:30:00'),
-(4, 'kh_chau',  '$2b$10$DMo5fR9kP28ZsaHf7Pbfh..nu0Y0qBwmfhfoHBG7sR0Xir0k09zue', 'CUSTOMER', 'ACTIVE',           '2026-10-07 14:15:00'),
-(5, 'nb_hung',  '$2b$10$DMo5fR9kP28ZsaHf7Pbfh..nu0Y0qBwmfhfoHBG7sR0Xir0k09zue', 'SELLER',   'ACTIVE',           '2026-10-02 08:30:00'),
-(6, 'nb_lan',   '$2b$10$DMo5fR9kP28ZsaHf7Pbfh..nu0Y0qBwmfhfoHBG7sR0Xir0k09zue', 'SELLER',   'ACTIVE',           '2026-10-03 08:45:00'),
-(7, 'nb_minh',  '$2b$10$DMo5fR9kP28ZsaHf7Pbfh..nu0Y0qBwmfhfoHBG7sR0Xir0k09zue', 'SELLER',   'PENDING_APPROVAL', '2026-11-05 16:00:00');
+(1, 'admin',    '$2b$10$8Q5pKwLRV./zCgPXcndfqOO/MvgJOr4ie8tiGYAi0j5GX.zNyvV/G', 'ADMIN',    'ACTIVE',           '2026-10-01 08:00:00'),
+(2, 'kh_an',    '$2b$10$8Q5pKwLRV./zCgPXcndfqOO/MvgJOr4ie8tiGYAi0j5GX.zNyvV/G', 'CUSTOMER', 'ACTIVE',           '2026-10-05 09:00:00'),
+(3, 'kh_binh',  '$2b$10$8Q5pKwLRV./zCgPXcndfqOO/MvgJOr4ie8tiGYAi0j5GX.zNyvV/G', 'CUSTOMER', 'ACTIVE',           '2026-10-06 10:30:00'),
+(4, 'kh_chau',  '$2b$10$8Q5pKwLRV./zCgPXcndfqOO/MvgJOr4ie8tiGYAi0j5GX.zNyvV/G', 'CUSTOMER', 'ACTIVE',           '2026-10-07 14:15:00'),
+(5, 'nb_hung',  '$2b$10$8Q5pKwLRV./zCgPXcndfqOO/MvgJOr4ie8tiGYAi0j5GX.zNyvV/G', 'SELLER',   'ACTIVE',           '2026-10-02 08:30:00'),
+(6, 'nb_lan',   '$2b$10$8Q5pKwLRV./zCgPXcndfqOO/MvgJOr4ie8tiGYAi0j5GX.zNyvV/G', 'SELLER',   'ACTIVE',           '2026-10-03 08:45:00'),
+(7, 'nb_minh',  '$2b$10$8Q5pKwLRV./zCgPXcndfqOO/MvgJOr4ie8tiGYAi0j5GX.zNyvV/G', 'SELLER',   'PENDING_APPROVAL', '2026-11-05 16:00:00');
 
 INSERT INTO KHACH_HANG (MaKhachHang, HoTen, Email, SoDienThoai, DiaChi, DiemTichLuy, TAI_KHOANMaTaiKhoan) VALUES
 (1, 'Nguyễn Văn An',  'an.nguyen@example.com',  '0901000001', '12 Ngõ 45 Trần Cung, Cầu Giấy, Hà Nội',    10, 2),

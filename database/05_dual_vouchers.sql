@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Nâng cấp hệ thống Voucher Hai Nguồn (Platform Voucher & Store Voucher)
 -- & Đối soát chi phí khuyến mãi cho FoodOrder VN
--- Idempotent - an toàn khi chạy nhiều lần trên database hiện có
+-- Idempotent - chuẩn MySQL 8+ / 26.x (an toàn khi chạy nhiều lần)
 -- =====================================================================
 
 USE food_ordering;
@@ -10,19 +10,159 @@ SET NAMES utf8mb4;
 -- ---------------------------------------------------------------------
 -- 1. Mở rộng KHUYEN_MAI (lưu tường minh nguồn tài trợ & phạm vi)
 -- ---------------------------------------------------------------------
-ALTER TABLE KHUYEN_MAI
-  ADD COLUMN IF NOT EXISTS NguonTaiTro     VARCHAR(20)  NOT NULL DEFAULT 'PLATFORM',
-  ADD COLUMN IF NOT EXISTS NguoiTaoId      INT          NULL,
-  ADD COLUMN IF NOT EXISTS VaiTroNguoiTao  VARCHAR(20)  NOT NULL DEFAULT 'ADMIN',
-  ADD COLUMN IF NOT EXISTS PhamViApDung    VARCHAR(30)  NOT NULL DEFAULT 'ALL_PLATFORM',
-  ADD COLUMN IF NOT EXISTS DanhSachCuaHang TEXT         NULL,
-  ADD COLUMN IF NOT EXISTS DanhSachDanhMuc TEXT         NULL,
-  ADD COLUMN IF NOT EXISTS DanhSachMonAn   TEXT         NULL,
-  ADD COLUMN IF NOT EXISTS HinhAnhBanner   VARCHAR(500) NULL,
-  ADD COLUMN IF NOT EXISTS NgayCapNhat     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'khuyen_mai' AND LOWER(COLUMN_NAME) = 'nguontaitro'
+    ),
+    'ALTER TABLE KHUYEN_MAI ADD COLUMN NguonTaiTro VARCHAR(20) NOT NULL DEFAULT ''PLATFORM''',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
 
-CREATE INDEX IF NOT EXISTS idx_khuyen_mai_nguon_tai_tro ON KHUYEN_MAI (NguonTaiTro);
-CREATE INDEX IF NOT EXISTS idx_khuyen_mai_nguon_cua_hang ON KHUYEN_MAI (NguonTaiTro, CUA_HANGMaCuaHang);
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'khuyen_mai' AND LOWER(COLUMN_NAME) = 'nguoitaoid'
+    ),
+    'ALTER TABLE KHUYEN_MAI ADD COLUMN NguoiTaoId INT NULL',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'khuyen_mai' AND LOWER(COLUMN_NAME) = 'vaitronguoitao'
+    ),
+    'ALTER TABLE KHUYEN_MAI ADD COLUMN VaiTroNguoiTao VARCHAR(20) NOT NULL DEFAULT ''ADMIN''',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'khuyen_mai' AND LOWER(COLUMN_NAME) = 'phamviapdung'
+    ),
+    'ALTER TABLE KHUYEN_MAI ADD COLUMN PhamViApDung VARCHAR(30) NOT NULL DEFAULT ''ALL_PLATFORM''',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'khuyen_mai' AND LOWER(COLUMN_NAME) = 'danhsachcuahang'
+    ),
+    'ALTER TABLE KHUYEN_MAI ADD COLUMN DanhSachCuaHang TEXT NULL',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'khuyen_mai' AND LOWER(COLUMN_NAME) = 'danhsachdanhmuc'
+    ),
+    'ALTER TABLE KHUYEN_MAI ADD COLUMN DanhSachDanhMuc TEXT NULL',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'khuyen_mai' AND LOWER(COLUMN_NAME) = 'danhsachmonan'
+    ),
+    'ALTER TABLE KHUYEN_MAI ADD COLUMN DanhSachMonAn TEXT NULL',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'khuyen_mai' AND LOWER(COLUMN_NAME) = 'hinhanhbanner'
+    ),
+    'ALTER TABLE KHUYEN_MAI ADD COLUMN HinhAnhBanner VARCHAR(500) NULL',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'khuyen_mai' AND LOWER(COLUMN_NAME) = 'ngaycapnhat'
+    ),
+    'ALTER TABLE KHUYEN_MAI ADD COLUMN NgayCapNhat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.STATISTICS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'khuyen_mai' AND LOWER(INDEX_NAME) = 'idx_khuyen_mai_nguon_tai_tro'
+    ),
+    'CREATE INDEX idx_khuyen_mai_nguon_tai_tro ON KHUYEN_MAI (NguonTaiTro)',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.STATISTICS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'khuyen_mai' AND LOWER(INDEX_NAME) = 'idx_khuyen_mai_nguon_cua_hang'
+    ),
+    'CREATE INDEX idx_khuyen_mai_nguon_cua_hang ON KHUYEN_MAI (NguonTaiTro, CUA_HANGMaCuaHang)',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
 
 UPDATE KHUYEN_MAI
 SET
@@ -37,25 +177,166 @@ SET
     CUA_HANGMaCuaHang IS NOT NULL AND MON_ANMaMonAn IS NOT NULL AND (DanhSachMonAn IS NULL OR DanhSachMonAn = ''),
     CONCAT('[', MON_ANMaMonAn, ']'),
     DanhSachMonAn
-  );
+  )
+WHERE MaKhuyenMai > 0;
 
 -- ---------------------------------------------------------------------
 -- 2. Mở rộng LICH_SU_VOUCHER (snapshot kế toán + hỗ trợ kết hợp 2 voucher/đơn)
 -- ---------------------------------------------------------------------
-ALTER TABLE LICH_SU_VOUCHER
-  ADD COLUMN IF NOT EXISTS CUA_HANGMaCuaHang     INT            NULL,
-  ADD COLUMN IF NOT EXISTS NguonTaiTro           VARCHAR(20)    NOT NULL DEFAULT 'PLATFORM',
-  ADD COLUMN IF NOT EXISTS MaCodeLucDat          VARCHAR(50)    NULL,
-  ADD COLUMN IF NOT EXISTS KHUYEN_MAIMaKhuyenMai INT            NULL,
-  ADD COLUMN IF NOT EXISTS TenChuongTrinhLucDat  VARCHAR(150)   NULL,
-  ADD COLUMN IF NOT EXISTS HinhThucGiamLucDat    VARCHAR(20)    NULL,
-  ADD COLUMN IF NOT EXISTS GiaTriGiamLucDat      DECIMAL(19, 0) NULL,
-  ADD COLUMN IF NOT EXISTS TamTinhDonHang        DECIMAL(19, 0) NOT NULL DEFAULT 0;
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'lich_su_voucher' AND LOWER(COLUMN_NAME) = 'cua_hangmacuahang'
+    ),
+    'ALTER TABLE LICH_SU_VOUCHER ADD COLUMN CUA_HANGMaCuaHang INT NULL',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'lich_su_voucher' AND LOWER(COLUMN_NAME) = 'nguontaitro'
+    ),
+    'ALTER TABLE LICH_SU_VOUCHER ADD COLUMN NguonTaiTro VARCHAR(20) NOT NULL DEFAULT ''PLATFORM''',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'lich_su_voucher' AND LOWER(COLUMN_NAME) = 'macodelucdat'
+    ),
+    'ALTER TABLE LICH_SU_VOUCHER ADD COLUMN MaCodeLucDat VARCHAR(50) NULL',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'lich_su_voucher' AND LOWER(COLUMN_NAME) = 'khuyen_maimakhuyenmai'
+    ),
+    'ALTER TABLE LICH_SU_VOUCHER ADD COLUMN KHUYEN_MAIMaKhuyenMai INT NULL',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'lich_su_voucher' AND LOWER(COLUMN_NAME) = 'tenchuongtrinhlucdat'
+    ),
+    'ALTER TABLE LICH_SU_VOUCHER ADD COLUMN TenChuongTrinhLucDat VARCHAR(150) NULL',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'lich_su_voucher' AND LOWER(COLUMN_NAME) = 'hinhthucgiamlucdat'
+    ),
+    'ALTER TABLE LICH_SU_VOUCHER ADD COLUMN HinhThucGiamLucDat VARCHAR(20) NULL',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'lich_su_voucher' AND LOWER(COLUMN_NAME) = 'giatrigiamlucdat'
+    ),
+    'ALTER TABLE LICH_SU_VOUCHER ADD COLUMN GiaTriGiamLucDat DECIMAL(19, 0) NULL',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'lich_su_voucher' AND LOWER(COLUMN_NAME) = 'tamtinhdonhang'
+    ),
+    'ALTER TABLE LICH_SU_VOUCHER ADD COLUMN TamTinhDonHang DECIMAL(19, 0) NOT NULL DEFAULT 0',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
 
 -- PITFALL MySQL FK: tạo non-unique index trước khi xóa uq_lich_su_voucher_don
-CREATE INDEX IF NOT EXISTS idx_usage_don_hang ON LICH_SU_VOUCHER (DON_HANGMaDonHang);
-CREATE INDEX IF NOT EXISTS idx_usage_nguon_trang_thai ON LICH_SU_VOUCHER (NguonTaiTro, TrangThai, NgaySuDung);
-CREATE INDEX IF NOT EXISTS idx_usage_cua_hang ON LICH_SU_VOUCHER (CUA_HANGMaCuaHang);
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.STATISTICS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'lich_su_voucher' AND LOWER(INDEX_NAME) = 'idx_usage_don_hang'
+    ),
+    'CREATE INDEX idx_usage_don_hang ON LICH_SU_VOUCHER (DON_HANGMaDonHang)',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.STATISTICS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'lich_su_voucher' AND LOWER(INDEX_NAME) = 'idx_usage_nguon_trang_thai'
+    ),
+    'CREATE INDEX idx_usage_nguon_trang_thai ON LICH_SU_VOUCHER (NguonTaiTro, TrangThai, NgaySuDung)',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.STATISTICS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'lich_su_voucher' AND LOWER(INDEX_NAME) = 'idx_usage_cua_hang'
+    ),
+    'CREATE INDEX idx_usage_cua_hang ON LICH_SU_VOUCHER (CUA_HANGMaCuaHang)',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
 
 -- Xóa uq_lich_su_voucher_don nếu vẫn còn tồn tại
 SET @drop_uq_sql = (
@@ -63,8 +344,8 @@ SET @drop_uq_sql = (
     EXISTS(
       SELECT 1 FROM information_schema.STATISTICS
       WHERE TABLE_SCHEMA = DATABASE()
-        AND TABLE_NAME = 'LICH_SU_VOUCHER'
-        AND INDEX_NAME = 'uq_lich_su_voucher_don'
+        AND LOWER(TABLE_NAME) = 'lich_su_voucher'
+        AND LOWER(INDEX_NAME) = 'uq_lich_su_voucher_don'
     ),
     'ALTER TABLE LICH_SU_VOUCHER DROP INDEX uq_lich_su_voucher_don',
     'SELECT 1'
@@ -87,15 +368,16 @@ SET
   u.TenChuongTrinhLucDat = COALESCE(u.TenChuongTrinhLucDat, k.TenChuongTrinh),
   u.HinhThucGiamLucDat = COALESCE(u.HinhThucGiamLucDat, k.HinhThucGiam),
   u.GiaTriGiamLucDat = COALESCE(u.GiaTriGiamLucDat, k.GiaTriGiam),
-  u.TamTinhDonHang = IF(u.TamTinhDonHang = 0, o.TongTien + u.SoTienGiam, u.TamTinhDonHang);
+  u.TamTinhDonHang = IF(u.TamTinhDonHang = 0, o.TongTien + u.SoTienGiam, u.TamTinhDonHang)
+WHERE u.MaLichSuVoucher > 0;
 
 SET @add_uq_nguon_sql = (
   SELECT IF(
     NOT EXISTS(
       SELECT 1 FROM information_schema.STATISTICS
       WHERE TABLE_SCHEMA = DATABASE()
-        AND TABLE_NAME = 'LICH_SU_VOUCHER'
-        AND INDEX_NAME = 'uq_lich_su_voucher_don_nguon_shop'
+        AND LOWER(TABLE_NAME) = 'lich_su_voucher'
+        AND LOWER(INDEX_NAME) = 'uq_lich_su_voucher_don_nguon_shop'
     ),
     'ALTER TABLE LICH_SU_VOUCHER ADD CONSTRAINT uq_lich_su_voucher_don_nguon_shop UNIQUE (DON_HANGMaDonHang, NguonTaiTro, CUA_HANGMaCuaHang)',
     'SELECT 1'
@@ -110,8 +392,8 @@ SET @add_uq_voucher_sql = (
     NOT EXISTS(
       SELECT 1 FROM information_schema.STATISTICS
       WHERE TABLE_SCHEMA = DATABASE()
-        AND TABLE_NAME = 'LICH_SU_VOUCHER'
-        AND INDEX_NAME = 'uq_lich_su_voucher_don_voucher'
+        AND LOWER(TABLE_NAME) = 'lich_su_voucher'
+        AND LOWER(INDEX_NAME) = 'uq_lich_su_voucher_don_voucher'
     ),
     'ALTER TABLE LICH_SU_VOUCHER ADD CONSTRAINT uq_lich_su_voucher_don_voucher UNIQUE (DON_HANGMaDonHang, MA_GIAM_GIAMaVoucherId)',
     'SELECT 1'
@@ -124,14 +406,103 @@ DEALLOCATE PREPARE stmt_add_uq2;
 -- ---------------------------------------------------------------------
 -- 3. Mở rộng DON_HANG (tách riêng tiền món, ship, giảm sàn, giảm quán, thực nhận)
 -- ---------------------------------------------------------------------
-ALTER TABLE DON_HANG
-  ADD COLUMN IF NOT EXISTS TamTinhMonAn     DECIMAL(19, 0) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS PhiGiaoHang      DECIMAL(19, 0) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS GiamGiaSan       DECIMAL(19, 0) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS GiamGiaCuaHang   DECIMAL(19, 0) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS TongGiamGia      DECIMAL(19, 0) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS PhiDichVu        DECIMAL(19, 0) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS ThucNhanCuaHang  DECIMAL(19, 0) NOT NULL DEFAULT 0;
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'don_hang' AND LOWER(COLUMN_NAME) = 'tamtinhmonan'
+    ),
+    'ALTER TABLE DON_HANG ADD COLUMN TamTinhMonAn DECIMAL(19, 0) NOT NULL DEFAULT 0',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'don_hang' AND LOWER(COLUMN_NAME) = 'phigiaohang'
+    ),
+    'ALTER TABLE DON_HANG ADD COLUMN PhiGiaoHang DECIMAL(19, 0) NOT NULL DEFAULT 0',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'don_hang' AND LOWER(COLUMN_NAME) = 'giamgiasan'
+    ),
+    'ALTER TABLE DON_HANG ADD COLUMN GiamGiaSan DECIMAL(19, 0) NOT NULL DEFAULT 0',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'don_hang' AND LOWER(COLUMN_NAME) = 'giamgiacuahang'
+    ),
+    'ALTER TABLE DON_HANG ADD COLUMN GiamGiaCuaHang DECIMAL(19, 0) NOT NULL DEFAULT 0',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'don_hang' AND LOWER(COLUMN_NAME) = 'tonggiamgia'
+    ),
+    'ALTER TABLE DON_HANG ADD COLUMN TongGiamGia DECIMAL(19, 0) NOT NULL DEFAULT 0',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'don_hang' AND LOWER(COLUMN_NAME) = 'phidichvu'
+    ),
+    'ALTER TABLE DON_HANG ADD COLUMN PhiDichVu DECIMAL(19, 0) NOT NULL DEFAULT 0',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
+
+SET @sql_stmt = (
+  SELECT IF(
+    NOT EXISTS(
+      SELECT 1 FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'don_hang' AND LOWER(COLUMN_NAME) = 'thucnhancuahang'
+    ),
+    'ALTER TABLE DON_HANG ADD COLUMN ThucNhanCuaHang DECIMAL(19, 0) NOT NULL DEFAULT 0',
+    'SELECT 1'
+  )
+);
+PREPARE stmt_exec FROM @sql_stmt;
+EXECUTE stmt_exec;
+DEALLOCATE PREPARE stmt_exec;
 
 UPDATE DON_HANG o
 LEFT JOIN (
@@ -157,7 +528,8 @@ SET
     IF(o.TamTinhMonAn = 0, COALESCE(ct.itemsSubtotal, o.TongTien), o.TamTinhMonAn)
       - COALESCE(vu.storeDisc, o.GiamGiaCuaHang)
       - o.PhiDichVu
-  );
+  )
+WHERE o.MaDonHang > 0;
 
 -- ---------------------------------------------------------------------
 -- 4. Bảng PHAN_BO_CHI_PHI_DON_HANG (đối soát theo từng cửa hàng trong đơn)

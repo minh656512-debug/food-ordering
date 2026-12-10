@@ -1,12 +1,15 @@
 -- Migration: Thêm cột tỷ lệ hoa hồng mặc định 3.00% trên DON_HANG để lưu lịch sử đối soát hoa hồng Admin
+USE food_ordering;
+SET NAMES utf8mb4;
+
 SET @db_name = DATABASE();
 
 SET @col_exists = (
     SELECT COUNT(*)
     FROM INFORMATION_SCHEMA.COLUMNS
     WHERE TABLE_SCHEMA = @db_name
-      AND TABLE_NAME = 'DON_HANG'
-      AND COLUMN_NAME = 'TyLeHoaHong'
+      AND LOWER(TABLE_NAME) = 'don_hang'
+      AND LOWER(COLUMN_NAME) = 'tylehoahong'
 );
 
 SET @sql = IF(
@@ -19,4 +22,4 @@ PREPARE stmt FROM @sql;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
-UPDATE DON_HANG SET TyLeHoaHong = 3.00 WHERE TyLeHoaHong IS NULL;
+UPDATE DON_HANG SET TyLeHoaHong = 3.00 WHERE MaDonHang > 0 AND TyLeHoaHong IS NULL;
