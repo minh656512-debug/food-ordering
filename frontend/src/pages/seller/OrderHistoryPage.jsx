@@ -116,7 +116,7 @@ export default function OrderHistoryPage() {
       <AdminErrorBanner error={error} onRetry={load} />
 
       {/* Thanh công cụ lọc theo ngày, trạng thái và từ khóa */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs space-y-3">
+      <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="relative w-full md:w-80">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -125,19 +125,19 @@ export default function OrderHistoryPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Tìm mã đơn (#id) hoặc tên khách"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2 pl-9 pr-3 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#EA580C] focus:bg-white focus:ring-2 focus:ring-orange-100"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2 pl-9 pr-3 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#0B74E5] focus:bg-white focus:ring-2 focus:ring-sky-100"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <label className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
-              <Calendar className="h-3.5 w-3.5 text-[#EA580C]" />
+              <Calendar className="h-3.5 w-3.5 text-[#0B74E5]" />
               Từ
               <input
                 type="date"
                 value={fromDate}
                 onChange={(e) => setFromDate(e.target.value)}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-[#EA580C]"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-[#0B74E5]"
               />
             </label>
             <label className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
@@ -146,7 +146,7 @@ export default function OrderHistoryPage() {
                 type="date"
                 value={toDate}
                 onChange={(e) => setToDate(e.target.value)}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-[#EA580C]"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-[#0B74E5]"
               />
             </label>
             {(fromDate || toDate) && (
@@ -174,14 +174,14 @@ export default function OrderHistoryPage() {
                 onClick={() => setStatusFilter(f.key)}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   active
-                    ? 'border-[#EA580C] bg-[#EA580C] text-white'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-orange-50'
+                    ? 'border-[#0B74E5] bg-[#0B74E5] text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-sky-50'
                 }`}
               >
                 <span>{f.label}</span>
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${
-                    active ? 'bg-white/25 text-white' : 'bg-orange-50 text-[#EA580C]'
+                    active ? 'bg-white/25 text-white' : 'bg-sky-50 text-[#0B74E5]'
                   }`}
                 >
                   {counts[f.key] ?? 0}
@@ -193,10 +193,10 @@ export default function OrderHistoryPage() {
       </div>
 
       {/* Bảng lịch sử đơn hàng */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
+      <div className="overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[780px] text-sm">
-            <thead className="bg-slate-50/90 text-left text-xs font-semibold text-slate-500">
+            <thead className="bg-[#F8FBFF] text-left text-xs font-semibold text-slate-500">
               <tr>
                 <th className="px-4 py-3.5">Mã đơn</th>
                 <th className="px-4 py-3.5">Ngày đặt</th>
@@ -230,7 +230,7 @@ export default function OrderHistoryPage() {
                     (ord.items || []).reduce((sum, it) => sum + (Number(it.quantity) || 1), 0);
 
                   return (
-                    <tr key={ord.id} className="hover:bg-orange-50/30 transition-colors">
+                    <tr key={ord.id} className="hover:bg-sky-50/50 transition-colors">
                       <td className="px-4 py-3.5 font-bold text-slate-900 tabular-nums">
                         #{ord.id}
                       </td>
@@ -243,7 +243,7 @@ export default function OrderHistoryPage() {
                       <td className="px-4 py-3.5 text-center text-slate-700 tabular-nums">
                         {itemQty || 1} món
                       </td>
-                      <td className="px-4 py-3.5 text-right font-semibold text-[#EA580C] tabular-nums">
+                      <td className="px-4 py-3.5 text-right font-semibold text-[#0B74E5] tabular-nums">
                         {formatMoney(ord.totalAmount)}
                       </td>
                       <td className="px-4 py-3.5">
@@ -255,7 +255,7 @@ export default function OrderHistoryPage() {
                         <button
                           type="button"
                           onClick={() => openInvoice(ord)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#EA580C] hover:bg-orange-50 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B74E5] hover:bg-sky-50 cursor-pointer"
                         >
                           <Eye className="h-3.5 w-3.5" />
                           Xem chi tiết
@@ -270,7 +270,7 @@ export default function OrderHistoryPage() {
 
         {!loading && filtered.length === 0 && !error && (
           <div className="flex flex-col items-center gap-2 py-14 text-slate-400">
-            <Inbox className="h-9 w-9 text-orange-300" />
+            <Inbox className="h-9 w-9 text-sky-300" />
             <p className="text-sm font-medium text-slate-600">Không có đơn hàng trong lịch sử</p>
           </div>
         )}
@@ -297,7 +297,7 @@ export default function OrderHistoryPage() {
           <div className="space-y-5 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
               <div className="flex items-center gap-2">
-                <ReceiptText className="h-5 w-5 text-[#EA580C]" />
+                <ReceiptText className="h-5 w-5 text-[#0B74E5]" />
                 <span className="font-semibold text-slate-900">Trạng thái hóa đơn</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -319,15 +319,15 @@ export default function OrderHistoryPage() {
 
             <div className="rounded-xl border border-slate-200 p-4 space-y-2 text-slate-700">
               <p className="flex items-center gap-2 font-semibold text-slate-900">
-                <User className="h-4 w-4 text-[#EA580C]" />
+                <User className="h-4 w-4 text-[#0B74E5]" />
                 {selected.receiverName || selected.customer?.fullName || 'Khách hàng'}
               </p>
               <p className="flex items-center gap-2 tabular-nums">
-                <Phone className="h-4 w-4 text-[#EA580C]" />
+                <Phone className="h-4 w-4 text-[#0B74E5]" />
                 {selected.receiverPhone || '—'}
               </p>
               <p className="flex items-start gap-2">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#EA580C]" />
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#0B74E5]" />
                 <span>{selected.deliveryAddress || '—'}</span>
               </p>
               {selected.note && (
@@ -343,7 +343,7 @@ export default function OrderHistoryPage() {
                 <h3 className="font-semibold text-slate-900">Chi tiết món ăn</h3>
                 {loadingDetail && (
                   <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EA580C]" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0B74E5]" />
                     Đang tải hóa đơn...
                   </span>
                 )}
@@ -385,11 +385,29 @@ export default function OrderHistoryPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between border-t border-slate-200 pt-3">
-              <span className="font-semibold text-slate-700">Tổng hóa đơn</span>
-              <span className="text-xl font-bold text-[#EA580C] tabular-nums">
-                {formatMoney(selected.totalAmount)}
-              </span>
+            <div className="space-y-1.5 border-t border-slate-200 pt-3 text-xs">
+              {Number(selected.storeDiscountAmount) > 0 && (
+                <>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Tổng tiền món ăn</span>
+                    <span className="font-semibold tabular-nums">
+                      {formatMoney(selected.foodSubtotal ?? selected.subtotal)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-amber-700">
+                    <span>Chi phí voucher cửa hàng tài trợ</span>
+                    <span className="font-bold tabular-nums">
+                      -{formatMoney(selected.storeDiscountAmount)}
+                    </span>
+                  </div>
+                </>
+              )}
+              <div className="flex items-center justify-between pt-1">
+                <span className="font-semibold text-slate-700 text-sm">Thực nhận cửa hàng</span>
+                <span className="text-xl font-bold text-[#0B74E5] tabular-nums">
+                  {formatMoney(selected.storeNetRevenue ?? selected.totalAmount)}
+                </span>
+              </div>
             </div>
           </div>
         )}

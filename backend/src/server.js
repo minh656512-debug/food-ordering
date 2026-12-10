@@ -1,6 +1,8 @@
 import app from "./app.js";
 import { env } from "./config/env.js";
 import prisma from "./config/prisma.js";
+import { ensureFavoriteDishTable } from "./modules/menu/favorite.bootstrap.js";
+import { ensurePromotionTables } from "./modules/promotion/promotion.bootstrap.js";
 
 const ensurePaymentSchema = async () => {
     const columns = [
@@ -37,6 +39,8 @@ const start = async () => {
         // Kết nối database ngay khi khởi động để lỗi cấu hình lộ ra sớm
         await prisma.$connect();
         await ensurePaymentSchema();
+        await ensureFavoriteDishTable();
+        await ensurePromotionTables();
         console.log("Database connected");
 
         app.listen(env.port, () => {

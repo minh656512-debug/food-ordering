@@ -39,6 +39,11 @@ export const createOrderSchema = z.object(
         receiverPhone: phoneField,
         deliveryAddress: requiredText("Địa chỉ giao hàng", 255),
         note: optionalText("Ghi chú", 500),
+        voucherCode: optionalText("Mã giảm giá", 50),
+        platformVoucherCode: optionalText("Mã voucher sàn", 50),
+        storeVoucherCode: optionalText("Mã voucher cửa hàng", 50),
+        voucherCodes: z.array(z.string().trim().min(1).max(50)).max(2).optional(),
+        shippingFee: z.coerce.number().min(0).default(0),
         paymentMethod: z.enum(Object.values(PAYMENT_METHOD), {
             error: `Phương thức thanh toán phải là một trong: ${Object.values(PAYMENT_METHOD).join(", ")}`
         })

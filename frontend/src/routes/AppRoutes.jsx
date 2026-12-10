@@ -1,6 +1,7 @@
 import React from 'react';
 import { Routes, Route } from 'react-router-dom';
 import ProtectedRoute from './ProtectedRoute';
+import ScrollToTop from '../components/common/ScrollToTop';
 import CustomerLayout from '../layouts/CustomerLayout';
 import SellerLayout from '../layouts/SellerLayout';
 import AdminLayout from '../layouts/AdminLayout';
@@ -10,6 +11,9 @@ import RegisterPage from '../pages/auth/RegisterPage';
 
 import HomePage from '../pages/customer/HomePage';
 import SearchPage from '../pages/customer/SearchPage';
+import RestaurantsPage from '../pages/customer/RestaurantsPage';
+import RestaurantDetailPage from '../pages/customer/RestaurantDetailPage';
+import PromotionsPage from '../pages/customer/PromotionsPage';
 import DishDetailPage from '../pages/customer/DishDetailPage';
 import CartPage from '../pages/customer/CartPage';
 import CheckoutPage from '../pages/customer/CheckoutPage';
@@ -23,20 +27,27 @@ import ShopInfoPage from '../pages/seller/ShopInfoPage';
 import MenuManagePage from '../pages/seller/MenuManagePage';
 import OrderManagePage from '../pages/seller/OrderManagePage';
 import SellerOrderHistoryPage from '../pages/seller/OrderHistoryPage';
+import SellerPromotionManagePage from '../pages/seller/PromotionManagePage';
 import RevenuePage from '../pages/seller/RevenuePage';
 
 import SellerApprovalPage from '../pages/admin/SellerApprovalPage';
 import AccountManagePage from '../pages/admin/AccountManagePage';
 import CategoryManagePage from '../pages/admin/CategoryManagePage';
+import PromotionManagePage from '../pages/admin/PromotionManagePage';
 import TransactionMonitorPage from '../pages/admin/TransactionMonitorPage';
 import StatisticPage from '../pages/admin/StatisticPage';
 
 export default function AppRoutes() {
   return (
-    <Routes>
+    <>
+      <ScrollToTop />
+      <Routes>
       <Route element={<CustomerLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/search" element={<SearchPage />} />
+        <Route path="/restaurants" element={<RestaurantsPage />} />
+        <Route path="/restaurants/:id" element={<RestaurantDetailPage />} />
+        <Route path="/promotions" element={<PromotionsPage />} />
         <Route path="/dishes/:id" element={<DishDetailPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
@@ -52,6 +63,7 @@ export default function AppRoutes() {
         <Route path="register-shop" element={<ShopRegisterPage />} />
         <Route path="shop-info" element={<ShopInfoPage />} />
         <Route path="menu" element={<MenuManagePage />} />
+        <Route path="promotions" element={<SellerPromotionManagePage />} />
         <Route path="orders" element={<OrderManagePage />} />
         <Route path="orders/history" element={<SellerOrderHistoryPage />} />
         <Route path="revenue" element={<RevenuePage />} />
@@ -61,9 +73,11 @@ export default function AppRoutes() {
         <Route path="sellers" element={<SellerApprovalPage />} />
         <Route path="accounts" element={<AccountManagePage />} />
         <Route path="categories" element={<CategoryManagePage />} />
+        <Route path="promotions" element={<PromotionManagePage />} />
         <Route path="transactions" element={<TransactionMonitorPage />} />
         <Route path="statistics" element={<StatisticPage />} />
       </Route>
     </Routes>
+    </>
   );
 }

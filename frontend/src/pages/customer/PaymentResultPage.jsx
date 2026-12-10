@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams, Link, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { ArrowRight, CheckCircle2, XCircle } from 'lucide-react';
 import { orderApi } from '../../api/orderApi';
 import { formatMoney } from '../../utils/formatMoney';
 
@@ -8,9 +9,8 @@ export default function PaymentResultPage() {
   const navigate = useNavigate();
 
   const orderId = searchParams.get('orderId');
-  const paymentId = searchParams.get('paymentId');
   const rawStatus = searchParams.get('status') || searchParams.get('resultCode');
-  
+
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -37,61 +37,68 @@ export default function PaymentResultPage() {
   }, [orderId]);
 
   if (loading) {
-    return <div className="text-center py-20 text-slate-400">Đang đối soát kết quả giao dịch...</div>;
+    return (
+      <div className="text-center py-20 text-slate-500 text-sm">
+        Đang đối soát kết quả giao dịch...
+      </div>
+    );
   }
 
   return (
-    <div className="max-w-lg mx-auto my-12 bg-white rounded-3xl border border-slate-200 shadow-sm p-8 text-center space-y-6">
+    <div className="max-w-lg mx-auto my-8 bg-white rounded-3xl border border-sky-100 shadow-[0_8px_24px_rgba(14,165,233,0.08)] p-8 text-center space-y-6">
       {isSuccess ? (
         <div className="space-y-4">
-          <div className="w-20 h-20 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-4xl mx-auto shadow-inner animate-bounce">
-            ✓
+          <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-8 h-8" />
           </div>
-          <div className="space-y-1">
-            <span className="px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-emerald-50 text-emerald-700">
+          <div className="space-y-1.5">
+            <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
               Giao dịch thành công
             </span>
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-              Thanh toán MoMo thành công!
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+              Thanh toán hoàn tất
             </h1>
-            <p className="text-xs text-slate-500 max-w-xs mx-auto">
-              Cảm ơn bạn đã đặt món. Quán ăn đã nhận được thông tin và đang chuẩn bị đơn hàng cho bạn.
+            <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
+              Quán ăn đã nhận được thông tin và đang chuẩn bị đơn hàng cho bạn.
             </p>
           </div>
 
-          <div className="bg-slate-50 rounded-2xl p-4 text-xs space-y-2.5 border border-slate-200/80 text-left">
+          <div className="bg-[#F4F8FC] rounded-2xl p-4 text-xs space-y-2.5 border border-sky-100 text-left">
             <div className="flex justify-between">
-              <span className="text-slate-500">Mã đơn hàng:</span>
-              <span className="font-bold text-slate-900">#{orderId || order?.id}</span>
+              <span className="text-slate-500">Mã đơn hàng</span>
+              <span className="font-semibold text-slate-900 tabular-nums">#{orderId || order?.id}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500">Cổng thanh toán:</span>
-              <span className="font-bold text-pink-600">Ví điện tử MoMo (Sandbox)</span>
+              <span className="text-slate-500">Cổng thanh toán</span>
+              <span className="font-semibold text-[#0B74E5]">SePay VietQR / MoMo</span>
             </div>
             {order?.totalAmount && (
               <div className="flex justify-between">
-                <span className="text-slate-500">Số tiền đã trả:</span>
-                <span className="font-black text-emerald-600 text-sm">
+                <span className="text-slate-500">Số tiền đã trả</span>
+                <span className="font-bold text-emerald-600 text-sm tabular-nums">
                   {formatMoney(order.totalAmount)}
                 </span>
               </div>
             )}
             <div className="flex justify-between">
-              <span className="text-slate-500">Trạng thái đơn:</span>
-              <span className="font-bold text-emerald-600">ĐÃ THANH TOÁN (PAID)</span>
+              <span className="text-slate-500">Trạng thái</span>
+              <span className="font-semibold text-emerald-700">Đã thanh toán (PAID)</span>
             </div>
           </div>
 
           <div className="pt-2 flex flex-col sm:flex-row gap-3">
             <button
+              type="button"
               onClick={() => navigate(`/orders/${orderId || order?.id}`)}
-              className="flex-1 py-3 px-4 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm shadow-md transition"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 py-3 px-4 rounded-full bg-[#0B74E5] hover:bg-[#0284C7] text-white font-semibold text-sm transition-colors cursor-pointer"
             >
-              Theo dõi đơn hàng →
+              <span>Theo dõi đơn hàng</span>
+              <ArrowRight className="w-4 h-4" />
             </button>
             <button
+              type="button"
               onClick={() => navigate('/')}
-              className="flex-1 py-3 px-4 rounded-xl border border-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-50 transition"
+              className="flex-1 py-3 px-4 rounded-full border border-sky-200 bg-white text-slate-700 font-semibold text-sm hover:bg-sky-50 transition-colors cursor-pointer"
             >
               Về trang chủ
             </button>
@@ -99,33 +106,35 @@ export default function PaymentResultPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="w-20 h-20 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-3xl mx-auto shadow-inner">
-            ✕
+          <div className="w-16 h-16 rounded-full bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
+            <XCircle className="w-8 h-8" />
           </div>
-          <div className="space-y-1">
-            <span className="px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-rose-50 text-rose-700">
+          <div className="space-y-1.5">
+            <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
               Giao dịch chưa hoàn tất
             </span>
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
               Thanh toán không thành công
             </h1>
-            <p className="text-xs text-slate-500 max-w-xs mx-auto">
-              Giao dịch qua MoMo đã bị hủy hoặc chưa hoàn tất. Đơn hàng của bạn vẫn được lưu để thanh toán lại.
+            <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
+              Giao dịch đã bị hủy hoặc chưa hoàn tất. Bạn có thể thử thanh toán lại bất kỳ lúc nào.
             </p>
           </div>
 
           <div className="pt-2 flex flex-col sm:flex-row gap-3">
             {orderId && (
               <button
-                onClick={() => navigate(`/checkout`)}
-                className="flex-1 py-3 px-4 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm shadow-md transition"
+                type="button"
+                onClick={() => navigate('/checkout')}
+                className="flex-1 py-3 px-4 rounded-full bg-[#0B74E5] hover:bg-[#0284C7] text-white font-semibold text-sm transition-colors cursor-pointer"
               >
                 Thử thanh toán lại
               </button>
             )}
             <button
+              type="button"
               onClick={() => navigate('/')}
-              className="flex-1 py-3 px-4 rounded-xl border border-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-50 transition"
+              className="flex-1 py-3 px-4 rounded-full border border-sky-200 bg-white text-slate-700 font-semibold text-sm hover:bg-sky-50 transition-colors cursor-pointer"
             >
               Về trang chủ
             </button>

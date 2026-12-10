@@ -8,6 +8,8 @@ import * as orderRepository from "./order.repository.js";
 import { SELLER_REJECTABLE } from "./order.rules.js";
 import * as paymentRepository from "./payment.repository.js";
 import * as refundRepository from "./refund.repository.js";
+import { releaseVouchersForOrder } from "../promotion/promotion.service.js";
+import { orderNotFound } from "./order.access.js";
 
 const MAX_REASON = 255;
 const clip = (text) => (text.length > MAX_REASON ? text.slice(0, MAX_REASON) : text);
@@ -25,6 +27,9 @@ export const refundIfPaid = async (payment, reason, db) => {
         db
     );
     await paymentRepository.update(payment.id, { status: PAYMENT_STATUS.REFUNDED }, db);
+    if (payment.orderId) {
+        await releaseVouchersForOrder(payment.orderId, db);
+    }
     return refund;
 };
 
@@ -50,6 +55,31 @@ export const rejectOrder = async (sellerId, orderId, reason) => {
         if (changed === 0) throw invalidStatus;
 
         await refundIfPaid(current.payments[0], `Người bán từ chối đơn: ${reason}`, tx);
+        await releaseVouchersForOrder(orderId, tx);
+        return orderRepository.findDetailById(orderId, tx);
+    });
+
+    return orderMapper.toOrderResponse(order);
+};
+
+// Quản trị viên hoàn tiền cho đơn đã thanh toán (PAID) -> hoàn tiền + hoàn lượt & đảo chi phí voucher
+export const adminRefundOrder = async (orderId, reason) => {
+    const order = await prisma.$transaction(async (tx) => {
+        const current = await orderRepository.findDetailById(orderId, tx);
+        if (!current) throw orderNotFound();
+
+        const payment = current.payments?.[0];
+        if (!payment || payment.status !== PAYMENT_STATUS.PAID) {
+            throw new AppError(
+                409,
+                "NO_PAID_PAYMENT",
+                "Đơn hàng không có khoản thanh toán hợp lệ để hoàn tiền"
+            );
+        }
+
+        const finalReason = reason?.trim() || "Quản trị viên duyệt hoàn tiền";
+        await refundIfPaid(payment, finalReason, tx);
+        await releaseVouchersForOrder(orderId, tx);
         return orderRepository.findDetailById(orderId, tx);
     });
 

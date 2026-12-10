@@ -29,6 +29,38 @@ export const searchPublic = async (filters, skip, take) => {
   return { rows, total };
 };
 
+export const findPublicByIds = async (filters, ids = []) => {
+  if (!Array.isArray(ids) || ids.length === 0) return [];
+  const where = {
+    ...publicWhere(filters),
+    id: { in: ids.map(Number) }
+  };
+  return prisma.dish.findMany({ where, include: publicInclude });
+};
+
+const excludingWhere = (filters, excludeIds = []) => {
+  const base = publicWhere(filters);
+  if (!Array.isArray(excludeIds) || excludeIds.length === 0) return base;
+  return {
+    ...base,
+    id: { notIn: excludeIds.map(Number) }
+  };
+};
+
+export const countPublicExcludingIds = async (filters, excludeIds = []) => {
+  return prisma.dish.count({ where: excludingWhere(filters, excludeIds) });
+};
+
+export const searchPublicExcludingIds = async (filters, excludeIds = [], skip = 0, take = 10) => {
+  return prisma.dish.findMany({
+    where: excludingWhere(filters, excludeIds),
+    include: publicInclude,
+    orderBy: { id: 'asc' },
+    skip,
+    take
+  });
+};
+
 // Chi tiết món: xem được cả món tạm hết (UNAVAILABLE) nếu cửa hàng đang mở.
 export const findPublicById = async (id) => {
   return await prisma.dish.findFirst({

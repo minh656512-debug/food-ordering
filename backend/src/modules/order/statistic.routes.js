@@ -4,7 +4,11 @@ import authorize from "../../common/middlewares/authorize.js";
 import validate from "../../common/middlewares/validate.js";
 import { ROLES } from "../../common/constants/roles.js";
 import * as statisticController from "./statistic.controller.js";
-import { revenueQuerySchema } from "./statistic.schema.js";
+import {
+    adminStatisticsQuerySchema,
+    exportRevenueQuerySchema,
+    revenueQuerySchema
+} from "./statistic.schema.js";
 
 // Gắn vào /shops trong routes.js
 const router = Router();
@@ -85,9 +89,41 @@ router.get(
 export default router;
 
 // ---------------------------------------------------------------------
+// /seller/revenue: xuất báo cáo doanh thu Excel cho người bán
+// ---------------------------------------------------------------------
+export const sellerRevenueRoutes = Router();
+
+/**
+ * @swagger
+ * /seller/revenue/export:
+ *   get:
+ *     tags: [Statistic]
+ *     summary: Xuất báo cáo doanh thu cửa hàng ra file Excel (.xlsx 4 sheet)
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - { name: startDate, in: query, schema: { type: string, format: date } }
+ *       - { name: endDate, in: query, schema: { type: string, format: date } }
+ *       - { name: preset, in: query, schema: { type: string, enum: [today, 7days, month] } }
+ *     responses:
+ *       200:
+ *         description: File Excel (.xlsx)
+ *       400: { description: VALIDATION_ERROR }
+ *       403: { description: Không có quyền truy cập }
+ *       404: { description: NO_EXPORT_DATA }
+ */
+sellerRevenueRoutes.get(
+    "/export",
+    auth,
+    authorize(ROLES.SELLER),
+    validate(exportRevenueQuerySchema, "query"),
+    statisticController.exportShopRevenue
+);
+
+// ---------------------------------------------------------------------
 // /admin/statistics: thống kê hệ thống
 // ---------------------------------------------------------------------
 export const adminStatisticRoutes = Router();
+adminStatisticRoutes.use(auth, authorize(ROLES.ADMIN));
 
 /**
  * @swagger
@@ -102,13 +138,98 @@ export const adminStatisticRoutes = Router();
  *       - $ref: '#/components/parameters/To'
  *     responses:
  *       200:
- *         description: "{ users, shops, orders, revenue, groupBy, range, rangeSummary, series, topShops }"
+ *         description: "{ users, shops, orders, revenue, payments, growth, groupBy, range, rangeSummary, series, dailyBreakdown, topShops, recentOrders, recentTransactions }"
  *       403: { description: Không phải quản trị viên }
  */
 adminStatisticRoutes.get(
     "/",
-    auth,
-    authorize(ROLES.ADMIN),
-    validate(revenueQuerySchema, "query"),
+    validate(adminStatisticsQuerySchema, "query"),
     statisticController.system
+);
+
+adminStatisticRoutes.get(
+    "/overview",
+    validate(adminStatisticsQuerySchema, "query"),
+    statisticController.system
+);
+
+adminStatisticRoutes.get(
+    "/revenue",
+    validate(adminStatisticsQuerySchema, "query"),
+    statisticController.adminRevenue
+);
+
+adminStatisticRoutes.get(
+    "/orders",
+    validate(adminStatisticsQuerySchema, "query"),
+    statisticController.adminOrders
+);
+
+adminStatisticRoutes.get(
+    "/stores",
+    validate(adminStatisticsQuerySchema, "query"),
+    statisticController.adminStores
+);
+
+adminStatisticRoutes.get(
+    "/users",
+    validate(adminStatisticsQuerySchema, "query"),
+    statisticController.adminUsers
+);
+
+adminStatisticRoutes.get(
+    "/payments",
+    validate(adminStatisticsQuerySchema, "query"),
+    statisticController.adminPayments
+);
+
+adminStatisticRoutes.get(
+    "/top-stores",
+    validate(adminStatisticsQuerySchema, "query"),
+    statisticController.adminTopStores
+);
+
+adminStatisticRoutes.get(
+    "/recent-orders",
+    validate(adminStatisticsQuerySchema, "query"),
+    statisticController.adminRecentOrders
+);
+
+adminStatisticRoutes.get(
+    "/commission",
+    validate(adminStatisticsQuerySchema, "query"),
+    statisticController.adminCommission
+);
+
+adminStatisticRoutes.get(
+    "/commission/stores",
+    validate(adminStatisticsQuerySchema, "query"),
+    statisticController.adminCommissionStores
+);
+
+adminStatisticRoutes.get(
+    "/commission/orders",
+    validate(adminStatisticsQuerySchema, "query"),
+    statisticController.adminCommissionOrders
+);
+
+/**
+ * @swagger
+ * /admin/statistics/export:
+ *   get:
+ *     tags: [Statistic]
+ *     summary: Xuất báo cáo thống kê toàn hệ thống ra file Excel (.xlsx 6 sheet)
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - { name: startDate, in: query, schema: { type: string, format: date } }
+ *       - { name: endDate, in: query, schema: { type: string, format: date } }
+ *       - { name: preset, in: query, schema: { type: string } }
+ *     responses:
+ *       200: { description: File Excel (.xlsx) 6 sheet }
+ *       403: { description: Không phải quản trị viên }
+ */
+adminStatisticRoutes.get(
+    "/export",
+    validate(adminStatisticsQuerySchema, "query"),
+    statisticController.exportSystemStatistics
 );

@@ -9,6 +9,19 @@ import { errorHandler, notFoundHandler } from "./common/middlewares/errorHandler
 import { corsOptions } from "./config/cors.js";
 import { swaggerSpec } from "./config/swagger.js";
 import routes from "./routes.js";
+import restaurantRoutes from "./modules/menu/restaurant.routes.js";
+import favoriteRoutes from "./modules/menu/favorite.routes.js";
+import {
+    adminPromotionRoutes,
+    promotionRoutes,
+    sellerPromotionRoutes,
+    userVoucherRoutes,
+    voucherRoutes
+} from "./modules/promotion/promotion.routes.js";
+import { ROLES } from "./common/constants/roles.js";
+import auth from "./common/middlewares/auth.js";
+import authorize from "./common/middlewares/authorize.js";
+import { sellerRevenueRoutes, adminStatisticRoutes } from "./modules/order/statistic.routes.js";
 import { handleSepayWebhook } from "./modules/order/sepay.controller.js";
 
 const app = express();
@@ -71,6 +84,17 @@ app.post("/", (req, res, next) => {
     }
     next();
 });
+
+// Hỗ trợ cả /api/restaurants/*, /api/favorites/*, /api/promotions/*, /api/vouchers/*, /api/users/*, /api/seller/revenue/*, /api/admin/statistics/* và /api/v1/*
+app.use("/api/restaurants", restaurantRoutes);
+app.use("/api/favorites", favoriteRoutes);
+app.use("/api/promotions", promotionRoutes);
+app.use("/api/vouchers", voucherRoutes);
+app.use("/api/users", userVoucherRoutes);
+app.use("/api/admin/promotions", auth, authorize(ROLES.ADMIN), adminPromotionRoutes);
+app.use("/api/seller/promotions", auth, authorize(ROLES.SELLER), sellerPromotionRoutes);
+app.use("/api/seller/revenue", sellerRevenueRoutes);
+app.use("/api/admin/statistics", adminStatisticRoutes);
 
 // Toàn bộ API nằm dưới /api/v1
 app.use("/api/v1", routes);

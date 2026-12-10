@@ -39,12 +39,78 @@ export const toOrderItemResponse = (item) => ({
     subtotal: toNumber(item.price) * item.quantity
 });
 
-// Chi tiết một đơn hàng (kèm món, thanh toán mới nhất, hoàn tiền nếu có)
-export const toOrderResponse = (order) => {
+// Chi tiết một đơn hàng (kèm món, thanh toán mới nhất, hoàn tiền và ưu đãi nếu có)
+export const toOrderResponse = (order, voucherData = null, viewerRole = null) => {
     const payment = order.payments?.[0] ?? null;
+    const mappedItems = (order.items ?? []).map(toOrderItemResponse);
+    const itemsSubtotal = mappedItems.reduce((sum, it) => sum + Number(it.subtotal || 0), 0);
+    const foodSubtotal =
+        order.foodSubtotal !== undefined && order.foodSubtotal !== null && Number(order.foodSubtotal) > 0
+            ? toNumber(order.foodSubtotal)
+            : itemsSubtotal;
+    const shippingFee = toNumber(order.shippingFee) ?? 0;
+    const serviceFee = toNumber(order.serviceFee) ?? 0;
+
+    // Hỗ trợ cả voucherData dạng cũ { voucherCode, discountAmount } lẫn dạng mới { platformVoucher, storeVoucher, vouchers, legacySummary }
+    const isStructured = Boolean(
+        voucherData &&
+            ("vouchers" in voucherData || "platformVoucher" in voucherData || "storeVoucher" in voucherData)
+    );
+    const platformVoucher = isStructured ? voucherData.platformVoucher ?? null : null;
+    const storeVoucher = isStructured ? voucherData.storeVoucher ?? null : null;
+    const vouchers = isStructured
+        ? voucherData.vouchers ?? []
+        : voucherData
+          ? [voucherData]
+          : [];
+    const legacySummary = isStructured ? voucherData.legacySummary ?? null : voucherData;
+
+    const platformDiscountAmount =
+        order.platformDiscountAmount !== undefined && order.platformDiscountAmount !== null
+            ? toNumber(order.platformDiscountAmount)
+            : Number(platformVoucher?.discountAmount ?? 0);
+    const storeDiscountAmount =
+        order.storeDiscountAmount !== undefined && order.storeDiscountAmount !== null
+            ? toNumber(order.storeDiscountAmount)
+            : Number(storeVoucher?.discountAmount ?? 0);
+    const totalDiscountAmount =
+        order.totalDiscountAmount !== undefined &&
+        order.totalDiscountAmount !== null &&
+        Number(order.totalDiscountAmount) > 0
+            ? toNumber(order.totalDiscountAmount)
+            : platformDiscountAmount + storeDiscountAmount > 0
+              ? platformDiscountAmount + storeDiscountAmount
+              : Number(legacySummary?.discountAmount ?? 0);
+    const storeNetRevenue =
+        order.storeNetRevenue !== undefined &&
+        order.storeNetRevenue !== null &&
+        Number(order.storeNetRevenue) > 0
+            ? toNumber(order.storeNetRevenue)
+            : Math.max(0, foodSubtotal - storeDiscountAmount - serviceFee);
+
+    const isSeller = viewerRole === "SELLER";
+    const visibleVouchers = isSeller
+        ? vouchers.filter((v) => v.fundingSource !== "PLATFORM")
+        : vouchers;
+    const visibleLegacy = isSeller ? storeVoucher : legacySummary;
+
     return {
         id: order.id,
         status: order.status,
+        subtotal: foodSubtotal,
+        foodSubtotal,
+        shippingFee,
+        serviceFee,
+        storeDiscountAmount,
+        ...(isSeller ? {} : { platformDiscountAmount }),
+        totalDiscountAmount: isSeller ? storeDiscountAmount : totalDiscountAmount,
+        discountAmount: isSeller ? storeDiscountAmount : totalDiscountAmount,
+        storeNetRevenue,
+        voucherCode: visibleLegacy?.voucherCode ?? null,
+        voucher: visibleLegacy ?? null,
+        ...(isSeller ? {} : { platformVoucher }),
+        storeVoucher,
+        vouchers: visibleVouchers,
         totalAmount: toNumber(order.totalAmount),
         receiverName: order.receiverName,
         receiverPhone: order.receiverPhone,
@@ -64,7 +130,7 @@ export const toOrderResponse = (order) => {
                   phone: order.shop.phone
               }
             : null,
-        items: (order.items ?? []).map(toOrderItemResponse),
+        items: mappedItems,
         payment: toPaymentInfo(payment),
         paymentStatus: payment?.status ?? null,
         paymentMethod: payment?.method ?? null,
@@ -79,6 +145,9 @@ export const toOrderSummary = (order) => {
     return {
         id: order.id,
         status: order.status,
+        foodSubtotal: toNumber(order.foodSubtotal) ?? toNumber(order.totalAmount),
+        storeDiscountAmount: toNumber(order.storeDiscountAmount) ?? 0,
+        storeNetRevenue: toNumber(order.storeNetRevenue) ?? toNumber(order.totalAmount),
         totalAmount: toNumber(order.totalAmount),
         receiverName: order.receiverName,
         createdAt: toIso(order.createdAt),

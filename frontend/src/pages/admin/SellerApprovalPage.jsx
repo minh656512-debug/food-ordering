@@ -222,14 +222,14 @@ export default function SellerApprovalPage() {
                 onClick={() => setTab(t.key)}
                 className={`relative inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-all cursor-pointer ${
                   active
-                    ? 'border-[#EA580C] bg-[#EA580C] text-white shadow-sm'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-orange-200 hover:bg-orange-50/70'
+                    ? 'border-[#0B74E5] bg-[#0B74E5] text-white shadow-sm'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-sky-300 hover:bg-sky-50/80'
                 }`}
               >
                 <span>{t.label}</span>
                 <span
                   className={`min-w-[1.5rem] rounded-full px-1.5 py-0.5 text-xs tabular-nums ${
-                    active ? 'bg-white/25 text-white' : 'bg-orange-100 text-[#EA580C]'
+                    active ? 'bg-white/25 text-white' : 'bg-sky-100 text-[#0B74E5]'
                   }`}
                 >
                   {counts[t.key] ?? 0}
@@ -246,16 +246,16 @@ export default function SellerApprovalPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Tìm tên quán, chủ sở hữu, SĐT..."
-            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
           />
         </div>
       </div>
 
       {/* Bảng danh sách hồ sơ */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[920px] text-sm">
-            <thead className="bg-slate-50/90 text-left text-xs font-semibold text-slate-500">
+            <thead className="bg-[#F8FBFF] text-left text-xs font-semibold text-slate-500">
               <tr>
                 <th className="px-4 py-3.5">Tên quán</th>
                 <th className="px-4 py-3.5">Chủ sở hữu</th>
@@ -293,11 +293,11 @@ export default function SellerApprovalPage() {
                         initial={reduce ? false : { opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        className="hover:bg-orange-50/35 transition-colors"
+                        className="hover:bg-sky-50/50 transition-colors"
                       >
                         <td className="px-4 py-3.5">
                           <div className="flex items-start gap-2.5">
-                            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-[#EA580C] border border-orange-100">
+                            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-[#0B74E5] border border-sky-100">
                               <Store className="h-4 w-4" />
                             </span>
                             <div>
@@ -336,9 +336,9 @@ export default function SellerApprovalPage() {
                             <button
                               type="button"
                               onClick={() => setDetailApp(app)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-orange-200 hover:bg-orange-50 cursor-pointer"
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-sky-300 hover:bg-sky-50 cursor-pointer"
                             >
-                              <Eye className="h-3.5 w-3.5 text-[#EA580C]" />
+                              <Eye className="h-3.5 w-3.5 text-[#0B74E5]" />
                               Chi tiết
                             </button>
                             {isPending && (
@@ -379,7 +379,7 @@ export default function SellerApprovalPage() {
 
         {!loading && visible.length === 0 && !error && (
           <div className="flex flex-col items-center gap-2 py-14 text-slate-400">
-            <Inbox className="h-9 w-9 text-orange-300" />
+            <Inbox className="h-9 w-9 text-sky-300" />
             <p className="text-sm font-medium text-slate-600">
               Không có hồ sơ nào trong mục “{STATUS_TABS.find((t) => t.key === tab)?.label}”
             </p>
@@ -433,7 +433,7 @@ export default function SellerApprovalPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-2.5">
                 <h3 className="font-bold text-slate-800 flex items-center gap-1.5">
-                  <User className="h-4 w-4 text-[#EA580C]" /> Chủ sở hữu
+                  <User className="h-4 w-4 text-[#0B74E5]" /> Chủ sở hữu
                 </h3>
                 <div className="space-y-1.5 text-slate-700">
                   <p>
@@ -448,9 +448,9 @@ export default function SellerApprovalPage() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-orange-100 bg-orange-50/40 p-4 space-y-2.5">
+              <div className="rounded-xl border border-sky-100 bg-sky-50/50 p-4 space-y-2.5">
                 <h3 className="font-bold text-slate-800 flex items-center gap-1.5">
-                  <Store className="h-4 w-4 text-[#EA580C]" /> Thông tin cửa hàng
+                  <Store className="h-4 w-4 text-[#0B74E5]" /> Thông tin cửa hàng
                 </h3>
                 <div className="space-y-1.5 text-slate-700">
                   <p className="flex items-center gap-1.5 tabular-nums">
@@ -468,7 +468,7 @@ export default function SellerApprovalPage() {
 
             <div className="rounded-xl border border-slate-200 p-4 space-y-2">
               <p className="flex items-start gap-2 text-slate-700">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#EA580C]" />
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#0B74E5]" />
                 <span>
                   <strong className="text-slate-900">Địa chỉ quán:</strong> {detailApp.shop?.address || '—'}
                 </span>
@@ -526,7 +526,7 @@ export default function SellerApprovalPage() {
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
             placeholder="Nhập lý do rõ ràng để chủ quán chỉnh sửa hồ sơ..."
-            className="w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-800 outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+            className="w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-800 outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
           />
           <div className="flex flex-wrap gap-1.5">
             {QUICK_REASONS.map((preset) => (
@@ -534,7 +534,7 @@ export default function SellerApprovalPage() {
                 key={preset}
                 type="button"
                 onClick={() => setRejectReason(preset)}
-                className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:border-orange-200 hover:bg-orange-50 hover:text-[#EA580C] cursor-pointer"
+                className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:border-sky-300 hover:bg-sky-50 hover:text-[#0B74E5] cursor-pointer"
               >
                 {preset}
               </button>

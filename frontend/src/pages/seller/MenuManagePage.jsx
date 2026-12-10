@@ -35,7 +35,7 @@ const EMPTY_FORM = {
 function DishThumb({ src, alt }) {
   const [failed, setFailed] = useState(false);
   return (
-    <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-orange-50/70 flex items-center justify-center">
+    <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-sky-50/70 flex items-center justify-center">
       {src && !failed ? (
         <img
           src={src}
@@ -44,7 +44,7 @@ function DishThumb({ src, alt }) {
           className="h-full w-full object-cover"
         />
       ) : (
-        <UtensilsCrossed className="h-5 w-5 text-orange-400" strokeWidth={1.6} />
+        <UtensilsCrossed className="h-5 w-5 text-[#0284C7]" strokeWidth={1.6} />
       )}
     </div>
   );
@@ -246,7 +246,7 @@ export default function MenuManagePage() {
             type="button"
             disabled={!shop || shopNotApproved}
             onClick={openCreate}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#EA580C] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-orange-700 disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#0B74E5] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0284C7] disabled:opacity-50 cursor-pointer"
           >
             <Plus className="h-4 w-4" strokeWidth={1.85} />
             Thêm món mới
@@ -257,9 +257,9 @@ export default function MenuManagePage() {
       <AdminErrorBanner error={error} onRetry={load} />
 
       {!loading && (!shop || shopNotApproved) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-orange-50/70 p-4 text-sm text-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50/70 p-4 text-sm text-slate-800">
           <div className="flex items-center gap-3">
-            <Store className="h-5 w-5 text-[#EA580C] shrink-0" />
+            <Store className="h-5 w-5 text-[#0B74E5] shrink-0" />
             <span>
               {!shop
                 ? 'Bạn chưa đăng ký cửa hàng để tạo thực đơn.'
@@ -268,7 +268,7 @@ export default function MenuManagePage() {
           </div>
           <Link
             to="/seller/register-shop"
-            className="rounded-xl bg-[#EA580C] px-4 py-2 text-xs font-semibold text-white hover:bg-orange-700"
+            className="rounded-xl bg-[#0B74E5] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0284C7]"
           >
             Kiểm tra hồ sơ quán
           </Link>
@@ -309,7 +309,7 @@ export default function MenuManagePage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Tìm món ăn theo tên hoặc mô tả"
-            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
           />
         </div>
 
@@ -319,8 +319,8 @@ export default function MenuManagePage() {
             onClick={() => setCategoryFilter('ALL')}
             className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               categoryFilter === 'ALL'
-                ? 'border-[#EA580C] bg-[#EA580C] text-white'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-orange-50'
+                ? 'border-[#0B74E5] bg-[#0B74E5] text-white'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-sky-50'
             }`}
           >
             Tất cả
@@ -334,8 +334,8 @@ export default function MenuManagePage() {
                 onClick={() => setCategoryFilter(String(c.id))}
                 className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   active
-                    ? 'border-[#EA580C] bg-[#EA580C] text-white'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-orange-50'
+                    ? 'border-[#0B74E5] bg-[#0B74E5] text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-sky-50'
                 }`}
               >
                 {c.name}
@@ -346,10 +346,10 @@ export default function MenuManagePage() {
       </div>
 
       {/* Bảng thực đơn */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
+      <div className="overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[780px] text-sm">
-            <thead className="bg-slate-50/90 text-left text-xs font-semibold text-slate-500">
+            <thead className="bg-[#F8FBFF] text-left text-xs font-semibold text-slate-500">
               <tr>
                 <th className="px-4 py-3.5">Món ăn</th>
                 <th className="px-4 py-3.5">Danh mục</th>
@@ -374,7 +374,7 @@ export default function MenuManagePage() {
                 filtered.map((dish) => {
                   const isAvailable = dish.status === 'AVAILABLE';
                   return (
-                    <tr key={dish.id} className="hover:bg-orange-50/30 transition-colors">
+                    <tr key={dish.id} className="hover:bg-sky-50/50 transition-colors">
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-3.5">
                           <DishThumb src={dish.image} alt={dish.name} />
@@ -391,7 +391,7 @@ export default function MenuManagePage() {
                           {dish.category?.name || 'Chưa phân loại'}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-right font-semibold text-[#EA580C] tabular-nums">
+                      <td className="px-4 py-3.5 text-right font-semibold text-[#0B74E5] tabular-nums">
                         {formatMoney(dish.price)}
                       </td>
                       <td className="px-4 py-3.5">
@@ -404,7 +404,7 @@ export default function MenuManagePage() {
                             onClick={() => toggleStatus(dish)}
                             className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
                               isAvailable
-                                ? 'border-[#EA580C] bg-[#EA580C]'
+                                ? 'border-[#0B74E5] bg-[#0B74E5]'
                                 : 'border-slate-300 bg-slate-200'
                             }`}
                           >
@@ -428,7 +428,7 @@ export default function MenuManagePage() {
                           <button
                             type="button"
                             onClick={() => openEdit(dish)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#EA580C] hover:bg-orange-50 cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B74E5] hover:bg-sky-50 cursor-pointer"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                             Sửa
@@ -452,7 +452,7 @@ export default function MenuManagePage() {
 
         {!loading && filtered.length === 0 && !error && (
           <div className="flex flex-col items-center gap-2 py-14 text-slate-400">
-            <Inbox className="h-9 w-9 text-orange-300" />
+            <Inbox className="h-9 w-9 text-sky-300" />
             <p className="text-sm font-medium text-slate-600">Chưa có món ăn phù hợp</p>
           </div>
         )}
@@ -478,7 +478,7 @@ export default function MenuManagePage() {
               type="submit"
               form="seller-dish-form"
               disabled={!form.name.trim() || !form.price || !form.categoryId || saving}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#EA580C] px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B74E5] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0284C7] disabled:opacity-50 cursor-pointer"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               {editing ? 'Lưu thay đổi' : 'Thêm vào thực đơn'}
@@ -499,7 +499,7 @@ export default function MenuManagePage() {
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                 placeholder="Ví dụ: Cơm tấm sườn nướng"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
               />
             </div>
 
@@ -510,7 +510,7 @@ export default function MenuManagePage() {
               <select
                 value={form.categoryId}
                 onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
               >
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -534,7 +534,7 @@ export default function MenuManagePage() {
                 value={form.price}
                 onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
                 placeholder="45000"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 tabular-nums outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 tabular-nums outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
               />
             </div>
 
@@ -553,7 +553,7 @@ export default function MenuManagePage() {
                     onClick={() => setForm((f) => ({ ...f, status: st.key }))}
                     className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                       form.status === st.key
-                        ? 'border-[#EA580C] bg-orange-50 text-[#EA580C]'
+                        ? 'border-[#0B74E5] bg-sky-50 text-[#0B74E5]'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                     }`}
                   >
@@ -571,7 +571,7 @@ export default function MenuManagePage() {
               value={form.description}
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
               placeholder="Thành phần, khẩu phần hoặc lưu ý cho món..."
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+              className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
             />
           </div>
 
@@ -585,11 +585,11 @@ export default function MenuManagePage() {
                   value={form.image.startsWith('data:') ? '' : form.image}
                   onChange={(e) => setForm((f) => ({ ...f, image: e.target.value }))}
                   placeholder="Dán URL ảnh hoặc chọn ảnh từ máy..."
-                  className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-[#EA580C]"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-[#0B74E5]"
                 />
                 <div className="flex items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-orange-50 hover:border-orange-200 cursor-pointer">
-                    <Upload className="h-3.5 w-3.5 text-[#EA580C]" />
+                  <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-sky-50 hover:border-sky-300 cursor-pointer">
+                    <Upload className="h-3.5 w-3.5 text-[#0B74E5]" />
                     Tải ảnh từ máy
                     <input type="file" accept="image/*" onChange={handleUploadImage} className="sr-only" />
                   </label>

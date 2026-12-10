@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
@@ -126,7 +127,7 @@ function Timeline({ order }) {
                   : s.warn
                     ? 'border-amber-500 bg-white'
                     : s.done
-                      ? 'border-[#EA580C] bg-[#EA580C]'
+                      ? 'border-[#0B74E5] bg-[#0B74E5]'
                       : 'border-slate-300 bg-white'
               }`}
             />
@@ -145,6 +146,9 @@ function Timeline({ order }) {
 
 export default function TransactionMonitorPage() {
   const toast = useToast();
+  const [searchParams] = useSearchParams();
+  const initialOrderId = searchParams.get('orderId');
+  const autoOpenedRef = useRef(false);
 
   const [orders, setOrders] = useState([]);
   const [pagination, setPagination] = useState(null);
@@ -154,7 +158,7 @@ export default function TransactionMonitorPage() {
   const [error, setError] = useState('');
   const [fromMock, setFromMock] = useState(false);
 
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialOrderId ? String(initialOrderId) : '');
   const [filter, setFilter] = useState('ALL');
   const [selectedId, setSelectedId] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -184,6 +188,15 @@ export default function TransactionMonitorPage() {
   useEffect(() => {
     load(1);
   }, [load]);
+
+  useEffect(() => {
+    if (!initialOrderId || autoOpenedRef.current || loading || orders.length === 0) return;
+    const match = orders.find((o) => String(o.id) === String(initialOrderId));
+    autoOpenedRef.current = true;
+    if (match) {
+      setSelectedId(match.id);
+    }
+  }, [initialOrderId, loading, orders]);
 
   const stats = useMemo(
     () => ({
@@ -350,7 +363,7 @@ export default function TransactionMonitorPage() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Tìm theo mã đơn (#id), khách hàng hoặc quán..."
             aria-label="Tìm kiếm đơn hàng"
-            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
           />
         </div>
 
@@ -365,8 +378,8 @@ export default function TransactionMonitorPage() {
                 aria-pressed={active}
                 className={`rounded-full border px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                   active
-                    ? 'border-[#EA580C] bg-[#EA580C] text-white'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-orange-200 hover:bg-orange-50'
+                    ? 'border-[#0B74E5] bg-[#0B74E5] text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-sky-300 hover:bg-sky-50'
                 }`}
               >
                 {f.label}{' '}
@@ -378,10 +391,10 @@ export default function TransactionMonitorPage() {
       </div>
 
       {/* Bảng đơn hàng & giao dịch */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[960px] text-sm">
-            <thead className="bg-slate-50/90 text-left text-xs font-semibold text-slate-500">
+            <thead className="bg-[#F8FBFF] text-left text-xs font-semibold text-slate-500">
               <tr>
                 <th className="px-4 py-3.5">Mã đơn</th>
                 <th className="px-4 py-3.5">Khách hàng</th>
@@ -409,7 +422,7 @@ export default function TransactionMonitorPage() {
                 filtered.map((o) => {
                   const pStatus = isRefunded(o) ? 'REFUNDED' : o.payment?.status || 'UNPAID';
                   return (
-                    <tr key={o.id} className="hover:bg-orange-50/35 transition-colors">
+                    <tr key={o.id} className="hover:bg-sky-50/50 transition-colors">
                       <td className="px-4 py-3.5 font-bold text-slate-900 tabular-nums">#{o.id}</td>
                       <td className="px-4 py-3.5 text-slate-700">
                         <div className="font-medium text-slate-800">
@@ -420,7 +433,7 @@ export default function TransactionMonitorPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3.5 text-slate-700">{o.shop?.name || '—'}</td>
-                      <td className="px-4 py-3.5 text-right font-bold text-[#EA580C] tabular-nums">
+                      <td className="px-4 py-3.5 text-right font-bold text-[#0B74E5] tabular-nums">
                         {formatMoney(o.totalAmount)}
                       </td>
                       <td className="px-4 py-3.5 text-slate-700">
@@ -449,7 +462,7 @@ export default function TransactionMonitorPage() {
                         <button
                           type="button"
                           onClick={() => openDetail(o)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#EA580C] hover:bg-orange-50 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B74E5] hover:bg-sky-50 cursor-pointer"
                         >
                           <Eye className="h-3.5 w-3.5" />
                           Chi tiết
@@ -464,7 +477,7 @@ export default function TransactionMonitorPage() {
 
         {!loading && filtered.length === 0 && !error && (
           <div className="flex flex-col items-center gap-2 py-14 text-slate-400">
-            <Inbox className="h-9 w-9 text-orange-300" />
+            <Inbox className="h-9 w-9 text-sky-300" />
             <p className="text-sm font-medium text-slate-600">Không có đơn hàng phù hợp</p>
           </div>
         )}
@@ -475,7 +488,7 @@ export default function TransactionMonitorPage() {
               type="button"
               onClick={() => load(page + 1)}
               disabled={loadingMore}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-orange-50 disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-sky-50 disabled:opacity-60 cursor-pointer"
             >
               {loadingMore && <Loader2 className="h-4 w-4 animate-spin" />}
               Xem thêm đơn hàng
@@ -506,7 +519,7 @@ export default function TransactionMonitorPage() {
                   type="button"
                   onClick={() => approveRefund(selected)}
                   disabled={approving}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#EA580C] px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-60 cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#0B74E5] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0284C7] disabled:opacity-60 cursor-pointer"
                 >
                   {approving ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -556,7 +569,7 @@ export default function TransactionMonitorPage() {
                   </div>
                   <div className="flex justify-between gap-3">
                     <dt className="text-slate-500">Tổng tiền</dt>
-                    <dd className="font-extrabold text-[#EA580C] tabular-nums">
+                    <dd className="font-extrabold text-[#0B74E5] tabular-nums">
                       {formatMoney(selected.totalAmount)}
                     </dd>
                   </div>
@@ -601,7 +614,7 @@ export default function TransactionMonitorPage() {
                 <h3 className="text-sm font-bold text-slate-800">Danh sách món trong đơn</h3>
                 {loadingDetail && (
                   <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EA580C]" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0B74E5]" />
                     Đang tải chi tiết món...
                   </span>
                 )}

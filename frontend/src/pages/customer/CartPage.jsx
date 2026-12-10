@@ -1,33 +1,37 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
   Minus,
   Plus,
-  X,
+  Trash2,
   ShoppingBag,
   UtensilsCrossed,
   ReceiptText,
-  AlertCircle
+  AlertCircle,
+  ChevronDown,
+  Ticket,
+  X,
 } from 'lucide-react';
 import { menuApi } from '../../api/menuApi';
+import {
+  getSelectedVouchers,
+  promotionApi,
+  setSelectedVouchers,
+} from '../../api/promotionApi';
 import { formatMoney } from '../../utils/formatMoney';
-import GoldenLeavesCanvas from '../../components/customer/GoldenLeavesCanvas';
 
 const syncHeaderCart = (items, pulse = false) => {
   const totalQty = (items || []).reduce((sum, it) => sum + (Number(it.quantity) || 1), 0);
-  window.dispatchEvent(
-    new CustomEvent('cart-sync', { detail: { count: totalQty, pulse } })
-  );
+  window.dispatchEvent(new CustomEvent('cart-sync', { detail: { count: totalQty, pulse } }));
 };
 
 function DishThumb({ src, name }) {
   const [failed, setFailed] = useState(false);
 
   return (
-    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-amber-50/90 border border-amber-200/80 overflow-hidden flex items-center justify-center shrink-0 shadow-sm">
+    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-sky-50 border border-sky-100 overflow-hidden flex items-center justify-center shrink-0">
       {src && !failed ? (
         <img
           src={src}
@@ -36,7 +40,7 @@ function DishThumb({ src, name }) {
           className="w-full h-full object-cover"
         />
       ) : (
-        <UtensilsCrossed className="w-6 h-6 text-amber-500/80" />
+        <UtensilsCrossed className="w-6 h-6 text-[#0284C7]" strokeWidth={1.6} />
       )}
     </div>
   );
@@ -49,7 +53,17 @@ export default function CartPage() {
   const [error, setError] = useState('');
   const [checkingOut, setCheckingOut] = useState(false);
 
-  const bgParallaxRef = useRef(null);
+  // Khu vực Mã giảm giá / Voucher (hỗ trợ 1 Voucher sàn + 1 Voucher cửa hàng)
+  const [voucherInput, setVoucherInput] = useState('');
+  const [platformVoucher, setPlatformVoucher] = useState(null);
+  const [storeVoucher, setStoreVoucher] = useState(null);
+  const [platformDiscount, setPlatformDiscount] = useState(0);
+  const [storeDiscount, setStoreDiscount] = useState(0);
+  const [voucherError, setVoucherError] = useState('');
+  const [applyingVoucher, setApplyingVoucher] = useState(false);
+  const [savedVouchers, setSavedVouchers] = useState([]);
+  const [showVoucherList, setShowVoucherList] = useState(false);
+
   const debounceTimersRef = useRef({});
   const pendingQtyRef = useRef({});
   const cartItemsRef = useRef([]);
@@ -57,52 +71,6 @@ export default function CartPage() {
   useEffect(() => {
     cartItemsRef.current = cart?.items || [];
   }, [cart]);
-
-  // Parallax nhẹ ngược hướng chuột cho lớp nền tòa tháp vàng trắng
-  useEffect(() => {
-    const el = bgParallaxRef.current;
-    if (!el) return undefined;
-
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const isCoarsePointer =
-      window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
-    if (reducedMotion || isCoarsePointer) return undefined;
-
-    let targetX = 0;
-    let targetY = 0;
-    let currentX = 0;
-    let currentY = 0;
-    let rafId = 0;
-
-    const handleMove = (e) => {
-      const nx = e.clientX / window.innerWidth - 0.5;
-      const ny = e.clientY / window.innerHeight - 0.5;
-      targetX = -nx * 24;
-      targetY = -ny * 16;
-    };
-
-    const handleLeave = () => {
-      targetX = 0;
-      targetY = 0;
-    };
-
-    const loop = () => {
-      currentX += (targetX - currentX) * 0.065;
-      currentY += (targetY - currentY) * 0.065;
-      el.style.transform = `translate3d(${currentX.toFixed(2)}px, ${currentY.toFixed(2)}px, 0)`;
-      rafId = requestAnimationFrame(loop);
-    };
-
-    window.addEventListener('mousemove', handleMove, { passive: true });
-    window.addEventListener('mouseleave', handleLeave);
-    rafId = requestAnimationFrame(loop);
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseleave', handleLeave);
-    };
-  }, []);
 
   const fetchCart = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
@@ -121,10 +89,86 @@ export default function CartPage() {
 
   useEffect(() => {
     fetchCart();
+    promotionApi
+      .getMyVouchers({ status: 'UNUSED' })
+      .then((res) => {
+        if (Array.isArray(res?.data)) setSavedVouchers(res.data);
+      })
+      .catch(() => {});
     return () => {
       Object.values(debounceTimersRef.current).forEach((timerId) => clearTimeout(timerId));
     };
   }, [fetchCart]);
+
+  const validateAndSetVoucherCodes = useCallback(async (platformCode, storeCode) => {
+    const cleanP = String(platformCode || '').trim().toUpperCase();
+    const cleanS = String(storeCode || '').trim().toUpperCase();
+    if (!cleanP && !cleanS) {
+      setPlatformVoucher(null);
+      setStoreVoucher(null);
+      setPlatformDiscount(0);
+      setStoreDiscount(0);
+      setSelectedVouchers({ platformCode: '', storeCode: '' });
+      return;
+    }
+    setApplyingVoucher(true);
+    setVoucherError('');
+    try {
+      const res = await promotionApi.applyVouchers({
+        platformVoucherCode: cleanP || undefined,
+        storeVoucherCode: cleanS || undefined,
+        shippingFee: 0,
+      });
+      const data = res?.data || {};
+      setPlatformVoucher(data.platformVoucher || null);
+      setStoreVoucher(data.storeVoucher || null);
+      setPlatformDiscount(Number(data.platformDiscountAmount || 0));
+      setStoreDiscount(Number(data.storeDiscountAmount || 0));
+      setSelectedVouchers({
+        platformCode: data.platformVoucher?.code || '',
+        storeCode: data.storeVoucher?.code || '',
+      });
+      setVoucherInput('');
+    } catch (err) {
+      setVoucherError(err?.message || 'Mã giảm giá không hợp lệ hoặc không đủ điều kiện.');
+    } finally {
+      setApplyingVoucher(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if ((cart?.items || []).length === 0) return;
+    const saved = getSelectedVouchers();
+    if (saved.platformCode || saved.storeCode) {
+      validateAndSetVoucherCodes(saved.platformCode, saved.storeCode);
+    }
+  }, [cart?.items?.length, validateAndSetVoucherCodes]);
+
+  const handleApplyCartVoucher = async (rawCode) => {
+    const clean = String(rawCode || '').trim().toUpperCase();
+    if (!clean || applyingVoucher) return;
+    setApplyingVoucher(true);
+    setVoucherError('');
+    try {
+      // Kiểm tra đơn lẻ để nhận biết voucher thuộc Sàn hay Cửa hàng, rồi ghép vào đúng slot
+      const singleRes = await promotionApi.applyVouchers({ code: clean, shippingFee: 0 });
+      const target = singleRes?.data?.voucher;
+      const isStore = target?.fundingSource === 'STORE';
+      const nextPlatform = isStore ? platformVoucher?.code || '' : clean;
+      const nextStore = isStore ? clean : storeVoucher?.code || '';
+      await validateAndSetVoucherCodes(nextPlatform, nextStore);
+      setShowVoucherList(false);
+    } catch (err) {
+      setVoucherError(err?.message || 'Mã giảm giá không hợp lệ hoặc không đủ điều kiện.');
+      setApplyingVoucher(false);
+    }
+  };
+
+  const handleRemoveCartVoucher = async (fundingSource) => {
+    const nextPlatform = fundingSource === 'PLATFORM' ? '' : platformVoucher?.code || '';
+    const nextStore = fundingSource === 'STORE' ? '' : storeVoucher?.code || '';
+    await validateAndSetVoucherCodes(nextPlatform, nextStore);
+  };
 
   const flushPendingUpdates = async () => {
     const entries = Object.entries(pendingQtyRef.current);
@@ -229,340 +273,342 @@ export default function CartPage() {
     const price = Number(item.dish?.price || item.price || 0);
     return sum + price * (Number(item.quantity) || 1);
   }, 0);
+  const totalDiscount = Number(platformDiscount || 0) + Number(storeDiscount || 0);
+  const finalPayable = Math.max(0, totalAmount - totalDiscount);
 
   return (
-    <div className="relative flex-1 w-full">
-      <style>{`
-        @keyframes cartKenBurns {
-          0%   { transform: scale(1); }
-          100% { transform: scale(1.06); }
-        }
-        .cart-ken-burns {
-          animation: cartKenBurns 20s ease-in-out infinite alternate;
-          will-change: transform;
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .cart-ken-burns {
-            animation: none;
-          }
-        }
-      `}</style>
-
-      {/* Lớp nền cố định tách biệt (không bao giờ méo ảnh khi nội dung dài/ngắn) */}
-      <div
-        className="fixed inset-0 w-full h-full z-0 overflow-hidden pointer-events-none select-none"
-        aria-hidden="true"
-      >
-        <div
-          ref={bgParallaxRef}
-          className="absolute -inset-6 will-change-transform"
-        >
-          <img
-            src="/box1.png"
-            alt=""
-            className="w-full h-full object-cover cart-ken-burns"
-          />
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+            Giỏ hàng của bạn
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500">
+            Kiểm tra và điều chỉnh các món đã chọn trước khi đặt hàng
+          </p>
         </div>
-        <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-amber-950/25 to-black/50" />
+
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white hover:bg-sky-50 border border-sky-200 text-xs sm:text-sm font-semibold text-[#0B74E5] transition-colors shadow-xs"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Thêm món khác</span>
+        </Link>
       </div>
 
-      {/* Lớp Canvas lá vàng ánh kim bay & tương tác chuột */}
-      <GoldenLeavesCanvas />
-
-      {/* Nội dung chính co dãn linh hoạt */}
-      <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-16 space-y-6">
-        {/* Tiêu đề & nút quay lại thêm món */}
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-amber-50 tracking-tight drop-shadow-[0_2px_10px_rgba(0,0,0,0.5)]">
-              Giỏ hàng của bạn
-            </h1>
-            <p className="text-xs sm:text-sm text-amber-100/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]">
-              Xem và quản lý các món đã chọn trước khi thanh toán
-            </p>
-          </div>
-
-          <Link
-            to="/"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-black/30 hover:bg-black/45 backdrop-blur-md border border-amber-200/45 hover:border-amber-200/80 text-xs sm:text-sm font-semibold text-amber-50 hover:text-amber-200 shadow-[0_6px_18px_rgba(0,0,0,0.28)] transition-all duration-200"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Thêm món khác</span>
-          </Link>
+      {error && (
+        <div className="flex items-center gap-2.5 p-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl text-sm">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
         </div>
+      )}
 
-        {/* Thông báo lỗi nếu có */}
-        <AnimatePresence>
-          {error && (
-            <motion.div
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              className="flex items-center gap-2.5 p-4 bg-rose-50/95 backdrop-blur-md border border-rose-200 text-rose-700 rounded-2xl text-sm shadow-lg"
-            >
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Trạng thái đang tải */}
-        {loading ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-8 w-full space-y-4">
-              {[1, 2].map((skeleton) => (
-                <div
-                  key={skeleton}
-                  className="w-full bg-white/75 backdrop-blur-xl border border-amber-200/60 rounded-2xl p-4 sm:p-6 shadow-xl animate-pulse flex items-center justify-between gap-4"
-                >
-                  <div className="flex items-center gap-4 flex-1">
-                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-amber-200/50 shrink-0" />
-                    <div className="space-y-2.5 flex-1 max-w-xs">
-                      <div className="h-4 bg-amber-200/60 rounded-lg w-3/4" />
-                      <div className="h-3 bg-amber-100/80 rounded-lg w-1/2" />
-                    </div>
-                  </div>
-                  <div className="h-9 w-28 rounded-full bg-amber-200/50" />
-                </div>
-              ))}
-            </div>
-            <div className="lg:col-span-4 w-full bg-white/75 backdrop-blur-xl border border-amber-200/60 rounded-2xl p-6 shadow-xl animate-pulse space-y-4">
-              <div className="h-5 bg-amber-200/60 rounded-lg w-1/2" />
-              <div className="space-y-2.5">
-                <div className="h-3.5 bg-amber-100/80 rounded-lg w-full" />
-                <div className="h-3.5 bg-amber-100/80 rounded-lg w-4/5" />
-                <div className="h-3.5 bg-amber-100/80 rounded-lg w-2/3" />
-              </div>
-              <div className="h-11 bg-amber-300/60 rounded-xl w-full" />
-            </div>
-          </div>
-        ) : items.length === 0 ? (
-          /* Trạng thái giỏ hàng trống */
-          <motion.div
-            initial={{ opacity: 0, scale: 0.98 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.35 }}
-            className="w-full max-w-xl mx-auto bg-white/85 backdrop-blur-xl border border-amber-200/70 rounded-3xl p-8 sm:p-12 text-center shadow-[0_18px_46px_rgba(32,20,6,0.28)] space-y-4"
-          >
-            <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-amber-100 to-orange-100 border border-amber-300/60 flex items-center justify-center text-amber-600 shadow-inner">
-              <ShoppingBag className="w-8 h-8" />
-            </div>
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-              Giỏ hàng của bạn đang trống
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600 max-w-sm mx-auto leading-relaxed">
-              Hãy khám phá các món ăn ngon và thêm vào giỏ để bắt đầu đặt đơn nhé!
-            </p>
-            <div className="pt-2">
-              <Link
-                to="/"
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold text-sm shadow-[0_10px_24px_rgba(234,88,12,0.35)] hover:shadow-[0_12px_28px_rgba(245,158,11,0.5)] hover:-translate-y-0.5 transition-all duration-200"
+      {loading ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-8 space-y-4">
+            {[1, 2].map((skeleton) => (
+              <div
+                key={skeleton}
+                className="bg-white border border-sky-100 rounded-2xl p-5 flex items-center justify-between gap-4"
               >
-                <span>Khám phá thực đơn ngay</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-            </div>
-          </motion.div>
-        ) : (
-          /* Bố cục 12 cột co dãn linh hoạt */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Cột danh sách món ăn: lg:col-span-8 */}
-            <motion.div layout className="lg:col-span-8 w-full space-y-4">
-              <AnimatePresence mode="popLayout" initial={false}>
-                {items.map((item) => {
-                  const dishName = item.dish?.name || item.name || 'Món ăn';
-                  const dishDesc = item.note || item.dish?.description || '';
-                  const price = Number(item.dish?.price || item.price || 0);
-                  const qty = Number(item.quantity) || 1;
-                  const subtotal = price * qty;
-                  const imageSrc = item.dish?.image || item.image || '';
+                <div className="flex items-center gap-4 flex-1">
+                  <div className="w-16 h-16 rounded-xl bg-sky-50 shrink-0" />
+                  <div className="space-y-2 flex-1 max-w-xs">
+                    <div className="h-4 bg-sky-50 rounded-lg w-3/4" />
+                    <div className="h-3 bg-sky-50 rounded-lg w-1/2" />
+                  </div>
+                </div>
+                <div className="h-9 w-28 rounded-full bg-sky-50" />
+              </div>
+            ))}
+          </div>
+          <div className="lg:col-span-4 bg-white border border-sky-100 rounded-2xl p-6 space-y-4">
+            <div className="h-5 bg-sky-50 rounded-lg w-1/2" />
+            <div className="h-20 bg-sky-50 rounded-xl w-full" />
+            <div className="h-11 bg-sky-100 rounded-full w-full" />
+          </div>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="max-w-xl mx-auto bg-white border border-sky-100 rounded-3xl p-8 sm:p-12 text-center shadow-[0_8px_24px_rgba(14,165,233,0.08)] space-y-4">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-center text-[#0B74E5]">
+            <ShoppingBag className="w-8 h-8" strokeWidth={1.75} />
+          </div>
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+            Giỏ hàng của bạn đang trống
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 max-w-sm mx-auto leading-relaxed">
+            Khám phá thực đơn món ngon và thêm vào giỏ để bắt đầu đặt đơn.
+          </p>
+          <div className="pt-2">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#0B74E5] hover:bg-[#0284C7] text-white font-semibold text-sm shadow-sm transition-colors"
+            >
+              <span>Khám phá thực đơn</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-8 space-y-4">
+            {items.map((item) => {
+              const dishName = item.dish?.name || item.name || 'Món ăn';
+              const dishDesc = item.note || item.dish?.description || '';
+              const price = Number(item.dish?.price || item.price || 0);
+              const qty = Number(item.quantity) || 1;
+              const subtotal = price * qty;
+              const imageSrc = item.dish?.image || item.image || '';
 
-                  return (
-                    <motion.article
-                      key={item.id}
-                      layout
-                      initial={{ opacity: 0, y: 16, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{
-                        opacity: 0,
-                        x: -36,
-                        scale: 0.95,
-                        transition: { duration: 0.26, ease: 'easeInOut' }
-                      }}
-                      transition={{
-                        layout: { type: 'spring', stiffness: 360, damping: 32 },
-                        duration: 0.3
-                      }}
-                      className="w-full h-auto min-h-fit bg-white/85 backdrop-blur-xl border border-amber-200/70 hover:border-amber-300/95 rounded-2xl p-4 sm:p-6 shadow-[0_14px_38px_rgba(32,20,6,0.22)] hover:shadow-[0_18px_44px_rgba(217,119,6,0.24)] transition-[border-color,box-shadow] duration-300"
-                    >
-                      <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
-                        {/* Ảnh + tên món + ghi chú (tự động co dãn theo độ dài nội dung) */}
-                        <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
-                          <DishThumb src={imageSrc} name={dishName} />
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <h3 className="font-bold text-slate-900 text-sm sm:text-base leading-snug break-words">
-                              {dishName}
-                            </h3>
-                            {dishDesc && (
-                              <p className="text-xs text-slate-500 leading-relaxed break-words line-clamp-2">
-                                {dishDesc}
-                              </p>
-                            )}
-                            <div className="text-xs font-medium text-amber-800/85 tabular-nums">
-                              {formatMoney(price)} <span className="text-slate-400">× {qty}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Cụm nút tăng/giảm số lượng + Thành tiền + Xóa món */}
-                        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-3 sm:gap-5 w-full sm:w-auto pt-3 sm:pt-0 border-t border-amber-200/50 sm:border-t-0">
-                          {/* Stepper số lượng viền vàng kim */}
-                          <div
-                            className="inline-flex items-center rounded-full bg-amber-50/90 border border-amber-300/85 p-1 shadow-inner"
-                            role="group"
-                            aria-label={`Số lượng ${dishName}`}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => handleQuantityChange(item.id, -1)}
-                              aria-label={qty <= 1 ? `Xóa ${dishName}` : `Giảm số lượng ${dishName}`}
-                              title={qty <= 1 ? 'Xóa khỏi giỏ' : 'Giảm số lượng'}
-                              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-amber-900 hover:bg-amber-200/75 active:scale-90 transition-all duration-150 cursor-pointer"
-                            >
-                              <Minus className="w-3.5 h-3.5" strokeWidth={2.5} />
-                            </button>
-
-                            <motion.span
-                              key={qty}
-                              initial={{ scale: 1.35, color: '#d97706' }}
-                              animate={{ scale: 1, color: '#0f172a' }}
-                              transition={{ type: 'spring', stiffness: 460, damping: 20 }}
-                              className="min-w-[2rem] sm:min-w-[2.25rem] text-center text-sm font-extrabold tabular-nums select-none"
-                            >
-                              {qty}
-                            </motion.span>
-
-                            <button
-                              type="button"
-                              onClick={() => handleQuantityChange(item.id, 1)}
-                              aria-label={`Tăng số lượng ${dishName}`}
-                              title="Tăng số lượng"
-                              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center bg-gradient-to-br from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-white shadow-sm active:scale-90 transition-all duration-150 cursor-pointer"
-                            >
-                              <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
-                            </button>
-                          </div>
-
-                          {/* Thành tiền của món */}
-                          <div className="flex items-center gap-3 sm:gap-4">
-                            <motion.div
-                              key={subtotal}
-                              initial={{ scale: 1.12, color: '#ea580c' }}
-                              animate={{ scale: 1, color: '#0f172a' }}
-                              transition={{ type: 'spring', stiffness: 420, damping: 22 }}
-                              className="font-extrabold text-sm sm:text-base tabular-nums text-right min-w-[84px] sm:min-w-[96px]"
-                            >
-                              {formatMoney(subtotal)}
-                            </motion.div>
-
-                            <button
-                              type="button"
-                              onClick={() => handleRemove(item.id)}
-                              className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 active:scale-90 transition-all duration-150 cursor-pointer"
-                              title="Xóa món"
-                              aria-label={`Xóa ${dishName}`}
-                            >
-                              <X className="w-4 h-4" strokeWidth={2.25} />
-                            </button>
-                          </div>
+              return (
+                <article
+                  key={item.id}
+                  className="bg-white border border-sky-100 hover:border-sky-200 rounded-2xl p-4 sm:p-5 shadow-[0_8px_24px_rgba(14,165,233,0.06)] transition-colors"
+                >
+                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
+                    <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
+                      <DishThumb src={imageSrc} name={dishName} />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <h3 className="font-semibold text-slate-900 text-sm sm:text-base leading-snug break-words">
+                          {dishName}
+                        </h3>
+                        {dishDesc && (
+                          <p className="text-xs text-slate-500 leading-relaxed line-clamp-2">
+                            {dishDesc}
+                          </p>
+                        )}
+                        <div className="text-xs font-medium text-[#0284C7] tabular-nums">
+                          {formatMoney(price)} <span className="text-slate-400">× {qty}</span>
                         </div>
                       </div>
-                    </motion.article>
-                  );
-                })}
-              </AnimatePresence>
-            </motion.div>
+                    </div>
 
-            {/* Cột Tổng quan đơn hàng: lg:col-span-4, co dãn tự động và sticky mượt khi cuộn */}
-            <aside className="lg:col-span-4 w-full h-auto lg:sticky lg:top-24">
-              <div className="w-full h-auto bg-white/85 backdrop-blur-xl border border-amber-200/70 rounded-2xl p-5 sm:p-6 shadow-[0_16px_42px_rgba(32,20,6,0.25)] space-y-5">
-                <div className="flex items-center gap-2.5 pb-3 border-b border-amber-200/60">
-                  <div className="w-8 h-8 rounded-xl bg-amber-100/90 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
-                    <ReceiptText className="w-4 h-4" />
+                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-3 sm:gap-5 w-full sm:w-auto pt-3 sm:pt-0 border-t border-sky-50 sm:border-t-0">
+                      <div
+                        className="inline-flex items-center rounded-full bg-sky-50 border border-sky-200 p-1"
+                        role="group"
+                        aria-label={`Số lượng ${dishName}`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleQuantityChange(item.id, -1)}
+                          aria-label={qty <= 1 ? `Xóa ${dishName}` : `Giảm số lượng ${dishName}`}
+                          className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-slate-700 hover:bg-white hover:text-[#0B74E5] transition-colors cursor-pointer"
+                        >
+                          <Minus className="w-3.5 h-3.5" strokeWidth={2.25} />
+                        </button>
+
+                        <span className="min-w-[2rem] text-center text-sm font-bold text-slate-900 tabular-nums select-none">
+                          {qty}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => handleQuantityChange(item.id, 1)}
+                          aria-label={`Tăng số lượng ${dishName}`}
+                          className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center bg-[#0B74E5] hover:bg-[#0284C7] text-white transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" strokeWidth={2.25} />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <div className="font-bold text-slate-900 text-sm sm:text-base tabular-nums text-right min-w-[88px]">
+                          {formatMoney(subtotal)}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleRemove(item.id)}
+                          className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                          title="Xóa món"
+                          aria-label={`Xóa ${dishName}`}
+                        >
+                          <Trash2 className="w-4 h-4" strokeWidth={1.85} />
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                  <h2 className="font-extrabold text-slate-900 text-base tracking-tight">
-                    Tổng quan đơn hàng
-                  </h2>
-                </div>
-
-                <div className="space-y-3 text-sm">
-                  <div className="flex items-center justify-between text-slate-600">
-                    <span>Số lượng món:</span>
-                    <motion.span
-                      key={totalQuantity}
-                      initial={{ scale: 1.22, color: '#d97706' }}
-                      animate={{ scale: 1, color: '#0f172a' }}
-                      transition={{ type: 'spring', stiffness: 450, damping: 22 }}
-                      className="font-bold tabular-nums"
-                    >
-                      {totalQuantity} món
-                    </motion.span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-slate-600">
-                    <span>Tạm tính:</span>
-                    <motion.span
-                      key={totalAmount}
-                      initial={{ scale: 1.12, color: '#ea580c' }}
-                      animate={{ scale: 1, color: '#0f172a' }}
-                      transition={{ type: 'spring', stiffness: 420, damping: 22 }}
-                      className="font-bold tabular-nums"
-                    >
-                      {formatMoney(totalAmount)}
-                    </motion.span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-slate-600">
-                    <span>Phí giao hàng:</span>
-                    <span className="font-bold text-emerald-600">Miễn phí</span>
-                  </div>
-                </div>
-
-                <div className="pt-4 border-t border-amber-200/60 flex items-baseline justify-between gap-2">
-                  <span className="text-sm font-bold text-slate-900">Tổng thanh toán:</span>
-                  <motion.span
-                    key={`total-${totalAmount}`}
-                    initial={{ scale: 1.16 }}
-                    animate={{ scale: 1 }}
-                    transition={{ type: 'spring', stiffness: 420, damping: 20 }}
-                    className="text-xl font-black text-orange-600 tabular-nums"
-                  >
-                    {formatMoney(totalAmount)}
-                  </motion.span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleCheckout}
-                  disabled={checkingOut}
-                  className="group relative w-full overflow-hidden py-3.5 px-5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold text-sm shadow-[0_10px_28px_rgba(234,88,12,0.36)] hover:shadow-[0_14px_34px_rgba(245,158,11,0.55)] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300 cursor-pointer disabled:opacity-70 flex items-center justify-center gap-2"
-                >
-                  <span
-                    className="pointer-events-none absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-700 bg-gradient-to-r from-transparent via-white/30 to-transparent skew-x-[-20deg]"
-                    aria-hidden="true"
-                  />
-                  <span className="relative">
-                    {checkingOut ? 'Đang chuyển thanh toán...' : 'Tiến hành thanh toán'}
-                  </span>
-                  {!checkingOut && (
-                    <ArrowRight className="relative w-4 h-4 transition-transform duration-200 group-hover:translate-x-1" />
-                  )}
-                </button>
-              </div>
-            </aside>
+                </article>
+              );
+            })}
           </div>
-        )}
-      </div>
+
+          <aside className="lg:col-span-4 lg:sticky lg:top-24">
+            <div className="bg-white border border-sky-100 rounded-2xl p-5 sm:p-6 shadow-[0_8px_24px_rgba(14,165,233,0.08)] space-y-5">
+              <div className="flex items-center gap-2.5 pb-3 border-b border-sky-100">
+                <div className="w-8 h-8 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center text-[#0B74E5] shrink-0">
+                  <ReceiptText className="w-4 h-4" />
+                </div>
+                <h2 className="font-bold text-slate-900 text-base">Tổng quan đơn hàng</h2>
+              </div>
+
+              <div className="space-y-3 text-sm">
+                <div className="flex items-center justify-between text-slate-600">
+                  <span>Số lượng món</span>
+                  <span className="font-semibold text-slate-900 tabular-nums">{totalQuantity} món</span>
+                </div>
+
+                <div className="flex items-center justify-between text-slate-600">
+                  <span>Tạm tính</span>
+                  <span className="font-semibold text-slate-900 tabular-nums">
+                    {formatMoney(totalAmount)}
+                  </span>
+                </div>
+
+                {platformVoucher && (
+                  <div className="flex items-center justify-between text-[#0878DF] text-xs">
+                    <span>
+                      Voucher sàn {platformVoucher.code}{' '}
+                      <span className="text-slate-400">(Sàn tài trợ)</span>
+                    </span>
+                    <span className="font-bold tabular-nums">-{formatMoney(platformDiscount)}</span>
+                  </div>
+                )}
+
+                {storeVoucher && (
+                  <div className="flex items-center justify-between text-amber-700 text-xs">
+                    <span>
+                      Voucher cửa hàng {storeVoucher.code}{' '}
+                      <span className="text-slate-400">(Quán tài trợ)</span>
+                    </span>
+                    <span className="font-bold tabular-nums">-{formatMoney(storeDiscount)}</span>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between text-slate-600">
+                  <span>Phí giao hàng</span>
+                  <span className="font-semibold text-emerald-600">Miễn phí</span>
+                </div>
+              </div>
+
+              {/* Khu vực Mã giảm giá / Voucher */}
+              <div className="pt-3 border-t border-sky-100 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-800 inline-flex items-center gap-1.5">
+                    <Ticket className="w-4 h-4 text-[#0878DF]" />
+                    Mã giảm giá / Voucher
+                  </span>
+                  {savedVouchers.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowVoucherList((v) => !v)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0878DF] hover:underline cursor-pointer"
+                    >
+                      <span>Đã lưu ({savedVouchers.length})</span>
+                      <ChevronDown className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={voucherInput}
+                    onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
+                    aria-label="Nhập mã voucher tại giỏ hàng"
+                    placeholder="Nhập mã sàn hoặc cửa hàng..."
+                    className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-sky-200 text-xs font-mono uppercase text-slate-900 placeholder-slate-400 outline-none focus:border-[#0878DF]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!voucherInput.trim() || applyingVoucher}
+                    onClick={() => handleApplyCartVoucher(voucherInput)}
+                    className="shrink-0 px-3 py-2 rounded-xl bg-[#0878DF] hover:bg-[#0868C5] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {applyingVoucher ? 'Đang kiểm...' : 'Áp dụng'}
+                  </button>
+                </div>
+
+                {(platformVoucher || storeVoucher) && (
+                  <div className="space-y-1.5">
+                    {platformVoucher && (
+                      <div className="rounded-xl bg-[#EAF6FF] border border-sky-200 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <span className="font-mono font-bold text-[#0868C5]">{platformVoucher.code}</span>
+                          <span className="ml-1.5 text-[10px] font-semibold text-[#0878DF]">Voucher sàn</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCartVoucher('PLATFORM')}
+                          aria-label={`Gỡ voucher sàn ${platformVoucher.code}`}
+                          className="text-slate-500 hover:text-rose-600 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                    {storeVoucher && (
+                      <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <span className="font-mono font-bold text-amber-800">{storeVoucher.code}</span>
+                          <span className="ml-1.5 text-[10px] font-semibold text-amber-700">Voucher cửa hàng</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCartVoucher('STORE')}
+                          aria-label={`Gỡ voucher cửa hàng ${storeVoucher.code}`}
+                          className="text-slate-500 hover:text-rose-600 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {showVoucherList && savedVouchers.length > 0 && (
+                  <div className="rounded-xl border border-[#E4EFF8] bg-[#F4FAFF] p-2 space-y-1.5 max-h-40 overflow-y-auto">
+                    {savedVouchers.map((sv) => (
+                      <button
+                        key={sv.id}
+                        type="button"
+                        onClick={() => handleApplyCartVoucher(sv.code)}
+                        className="w-full text-left px-2.5 py-1.5 rounded-lg bg-white border border-[#E4EFF8] hover:border-[#0878DF] flex items-center justify-between gap-2 text-xs cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-bold text-[#0878DF]">{sv.code}</span>
+                            <span className="text-[10px] text-slate-500">
+                              {sv.fundingSource === 'STORE' ? 'Cửa hàng' : 'Sàn'}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">{sv.name}</div>
+                        </div>
+                        <span className="text-[11px] font-semibold text-[#0868C5] shrink-0">Áp dụng</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {voucherError && (
+                  <div role="alert" className="p-2 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-700">
+                    {voucherError}
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-4 border-t border-sky-100 flex items-baseline justify-between gap-2">
+                <span className="text-sm font-bold text-slate-900">Tổng thanh toán</span>
+                <span className="text-xl font-extrabold text-[#0B74E5] tabular-nums">
+                  {formatMoney(finalPayable)}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleCheckout}
+                disabled={checkingOut}
+                className="w-full py-3.5 px-5 rounded-full bg-gradient-to-r from-[#0B74E5] to-[#0EA5E9] hover:from-[#0284C7] hover:to-[#0B74E5] text-white font-semibold text-sm shadow-[0_8px_20px_rgba(11,116,229,0.28)] transition-colors cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+              >
+                <span>{checkingOut ? 'Đang chuyển thanh toán...' : 'Tiến hành thanh toán'}</span>
+                {!checkingOut && <ArrowRight className="w-4 h-4" />}
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }

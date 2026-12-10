@@ -3,13 +3,18 @@ import { motion, useReducedMotion } from 'framer-motion';
 import {
   Ban,
   BarChart3,
+  Calendar,
+  Check,
+  FileSpreadsheet,
+  Loader2,
   Receipt,
   ShoppingBag,
   TrendingUp,
   Utensils,
   Wallet,
 } from 'lucide-react';
-import { sellerApi } from '../../api/sellerApi';
+import { resolveRevenueDateRange, sellerApi } from '../../api/sellerApi';
+import { useToast } from '../../hooks/useToast';
 import { formatMoney } from '../../utils/formatMoney';
 import {
   AdminErrorBanner,
@@ -39,7 +44,7 @@ function DailyBarChart({ series = [], reduce }) {
   if (visible.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 py-14 text-slate-400">
-        <BarChart3 className="h-9 w-9 text-orange-300" />
+        <BarChart3 className="h-9 w-9 text-sky-300" />
         <p className="mt-2 text-sm font-medium text-slate-600">Chưa có doanh thu phát sinh trong khoảng này</p>
         <p className="text-xs text-slate-400">Hãy chọn khoảng 7 ngày qua hoặc Tháng này để xem thêm.</p>
       </div>
@@ -51,8 +56,8 @@ function DailyBarChart({ series = [], reduce }) {
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
         <span className="font-medium text-slate-700">Doanh thu theo ngày (VNĐ)</span>
         {hoveredIdx !== null && visible[hoveredIdx] && (
-          <span className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-1 font-medium text-slate-800 tabular-nums">
-            Ngày <strong className="text-[#EA580C]">{formatDay(visible[hoveredIdx].period)}</strong>:
+          <span className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1 font-medium text-slate-800 tabular-nums">
+            Ngày <strong className="text-[#0B74E5]">{formatDay(visible[hoveredIdx].period)}</strong>:
             {' '}<strong>{formatMoney(visible[hoveredIdx].revenue)}</strong> ({visible[hoveredIdx].orders} đơn)
           </span>
         )}
@@ -82,14 +87,14 @@ function DailyBarChart({ series = [], reduce }) {
                   animate={{ height: `${pt.revenue > 0 ? Math.max(pct, 8) : 3}%` }}
                   transition={reduce ? { duration: 0 } : { duration: 0.35, delay: idx * 0.03 }}
                   className={`w-full rounded-t-lg transition-colors ${
-                    isHovered ? 'bg-orange-700' : 'bg-[#EA580C]'
+                    isHovered ? 'bg-[#0284C7]' : 'bg-[#0B74E5]'
                   }`}
                 />
               </div>
 
               <span
                 className={`mt-2 text-[11px] tabular-nums ${
-                  isHovered ? 'font-semibold text-[#EA580C]' : 'text-slate-500'
+                  isHovered ? 'font-semibold text-[#0B74E5]' : 'text-slate-500'
                 }`}
               >
                 {formatDay(pt.period)}
@@ -104,9 +109,16 @@ function DailyBarChart({ series = [], reduce }) {
 
 export default function RevenuePage() {
   const reduce = useReducedMotion();
+  const toast = useToast();
   const [preset, setPreset] = useState('7days');
+  const [customRange, setCustomRange] = useState(() => {
+    const r = resolveRevenueDateRange('7days');
+    return { startDate: r.from, endDate: r.to };
+  });
+  const [activeRange, setActiveRange] = useState(() => resolveRevenueDateRange('7days'));
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
   const [fromMock, setFromMock] = useState(false);
 
@@ -114,7 +126,10 @@ export default function RevenuePage() {
     setLoading(true);
     setError('');
     try {
-      const res = await sellerApi.getShopRevenue(preset);
+      const res = await sellerApi.getShopRevenue(preset, {
+        startDate: activeRange.from,
+        endDate: activeRange.to,
+      });
       setReport(res?.data || null);
       setFromMock(!!res?.fromMock);
     } catch (e) {
@@ -122,11 +137,73 @@ export default function RevenuePage() {
     } finally {
       setLoading(false);
     }
-  }, [preset]);
+  }, [preset, activeRange.from, activeRange.to]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  const handleSelectPreset = (nextPreset) => {
+    setPreset(nextPreset);
+    if (nextPreset !== 'custom') {
+      const next = resolveRevenueDateRange(nextPreset);
+      setCustomRange({ startDate: next.from, endDate: next.to });
+      setActiveRange(next);
+    }
+  };
+
+  const handleApplyCustomRange = () => {
+    if (
+      customRange.startDate &&
+      customRange.endDate &&
+      customRange.startDate > customRange.endDate
+    ) {
+      toast?.error('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc');
+      return;
+    }
+    setActiveRange({
+      from: customRange.startDate,
+      to: customRange.endDate,
+    });
+  };
+
+  const handleExportExcel = useCallback(async () => {
+    if (exporting) return;
+    const range =
+      report?.range?.from && report?.range?.to
+        ? report.range
+        : resolveRevenueDateRange(preset, {
+            startDate: activeRange.from,
+            endDate: activeRange.to,
+          });
+    setExporting(true);
+    try {
+      const { blob, fileName } = await sellerApi.exportShopRevenueExcel({
+        startDate: range.from,
+        endDate: range.to,
+        preset,
+      });
+
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', fileName);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+
+      toast?.success('Xuất báo cáo Excel thành công');
+    } catch (e) {
+      if (e?.errorCode === 'NO_EXPORT_DATA') {
+        toast?.info(e?.message || 'Không có dữ liệu để xuất trong khoảng thời gian này');
+      } else {
+        toast?.error(e?.message || 'Không thể xuất báo cáo Excel.');
+      }
+    } finally {
+      setExporting(false);
+    }
+  }, [exporting, preset, report, activeRange.from, activeRange.to, toast]);
 
   const summary = report?.summary || {
     totalRevenue: 0,
@@ -151,26 +228,105 @@ export default function RevenuePage() {
         fromMock={fromMock}
         loading={loading}
         onRefresh={load}
+        leadingActions={
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            disabled={exporting || loading}
+            title="Xuất báo cáo doanh thu Excel"
+            aria-label="Xuất báo cáo doanh thu Excel"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#0878DF] px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0868C5] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+          >
+            {exporting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <FileSpreadsheet className="h-4 w-4" />
+            )}
+            {exporting ? 'Đang xuất...' : 'Xuất Excel'}
+          </button>
+        }
         actions={
-          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+          <div className="inline-flex flex-wrap items-center rounded-xl border border-slate-200 bg-white p-1">
             {PRESETS.map((p) => {
               const active = preset === p.key;
               return (
                 <button
                   key={p.key}
                   type="button"
-                  onClick={() => setPreset(p.key)}
+                  onClick={() => handleSelectPreset(p.key)}
                   className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                    active ? 'bg-[#EA580C] text-white' : 'text-slate-600 hover:text-slate-900'
+                    active ? 'bg-[#0B74E5] text-white' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   {p.label}
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => handleSelectPreset('custom')}
+              title="Chọn ngày bắt đầu và kết thúc trong lịch"
+              aria-label="Chọn ngày trên lịch"
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                preset === 'custom'
+                  ? 'bg-[#0B74E5] text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              Chọn ngày
+            </button>
           </div>
         }
       />
+
+      {preset === 'custom' && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-white px-4 py-3 shadow-xs">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+              <Calendar className="h-4 w-4 text-[#0878DF]" />
+              Chọn khoảng thời gian:
+            </span>
+            <label className="flex items-center gap-1.5 text-xs text-slate-600">
+              <span>Từ ngày</span>
+              <input
+                type="date"
+                aria-label="Từ ngày"
+                value={customRange.startDate}
+                onChange={(e) =>
+                  setCustomRange((prev) => ({ ...prev, startDate: e.target.value }))
+                }
+                className="rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-[#0878DF] focus:outline-none"
+              />
+            </label>
+            <label className="flex items-center gap-1.5 text-xs text-slate-600">
+              <span>Đến ngày</span>
+              <input
+                type="date"
+                aria-label="Đến ngày"
+                value={customRange.endDate}
+                onChange={(e) =>
+                  setCustomRange((prev) => ({ ...prev, endDate: e.target.value }))
+                }
+                className="rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-[#0878DF] focus:outline-none"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={handleApplyCustomRange}
+              disabled={loading}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#0878DF] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0868C5] transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <Check className="h-3.5 w-3.5" />
+              Áp dụng
+            </button>
+          </div>
+          <span className="text-xs text-slate-500 tabular-nums">
+            Đang chọn: <strong className="text-slate-700">{activeRange.from}</strong> →{' '}
+            <strong className="text-slate-700">{activeRange.to}</strong>
+          </span>
+        </div>
+      )}
 
       <AdminErrorBanner error={error} onRetry={load} />
 
@@ -180,7 +336,7 @@ export default function RevenuePage() {
           icon={Wallet}
           label="Doanh thu thuần"
           value={loading && !report ? '—' : formatMoney(summary.totalRevenue)}
-          hint="Tính trên các đơn hoàn tất đã thanh toán"
+          hint="Đã trừ voucher cửa hàng & hoa hồng sàn 3%"
           accent="orange"
         />
         <AdminKpiCard
@@ -206,13 +362,50 @@ export default function RevenuePage() {
         />
       </div>
 
+      {/* Tóm tắt đối soát doanh thu, voucher cửa hàng & hoa hồng sàn 3% */}
+      {(summary.grossFoodRevenue !== undefined ||
+        summary.storeDiscountCost > 0 ||
+        summary.platformCommission > 0) && (
+        <div className="rounded-2xl border border-sky-100 bg-white px-5 py-3.5 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-5">
+            <span>
+              Doanh thu món ăn:{' '}
+              <strong className="text-slate-900 tabular-nums">
+                {formatMoney(summary.grossFoodRevenue ?? summary.totalRevenue)}
+              </strong>
+            </span>
+            <span>
+              Chi phí voucher cửa hàng tài trợ:{' '}
+              <strong className="text-amber-700 tabular-nums">
+                -{formatMoney(summary.storeDiscountCost ?? 0)}
+              </strong>
+            </span>
+            <span>
+              Hoa hồng sàn ({Number(summary.commissionRate ?? 3)}%):{' '}
+              <strong className="text-rose-600 tabular-nums">
+                -{formatMoney(summary.platformCommission ?? 0)}
+              </strong>
+            </span>
+            <span>
+              Tiền thực nhận cửa hàng:{' '}
+              <strong className="text-[#0878DF] tabular-nums">
+                {formatMoney(summary.totalRevenue)}
+              </strong>
+            </span>
+          </div>
+          <span className="text-[11px] text-slate-500">
+            Hoa hồng sàn FoodOrder VN (3%) tính trên doanh thu món ăn sau giảm giá cửa hàng. Voucher sàn tài trợ không trừ vào doanh thu cửa hàng.
+          </span>
+        </div>
+      )}
+
       {/* Biểu đồ + Món bán chạy nhất */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <section className="lg:col-span-7 rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+        <section className="lg:col-span-7 rounded-2xl border border-sky-100 bg-white p-5 sm:p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-[#EA580C]" />
+                <TrendingUp className="h-4 w-4 text-[#0B74E5]" />
                 Biểu đồ doanh thu theo ngày
               </h2>
               {report?.range && (
@@ -230,9 +423,9 @@ export default function RevenuePage() {
           )}
         </section>
 
-        <section className="lg:col-span-5 rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs flex flex-col">
+        <section className="lg:col-span-5 rounded-2xl border border-sky-100 bg-white p-5 sm:p-6 shadow-xs flex flex-col">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3.5">
-            <Utensils className="h-4 w-4 text-[#EA580C]" />
+            <Utensils className="h-4 w-4 text-[#0B74E5]" />
             <h2 className="text-base font-bold text-slate-900">Món bán chạy nhất</h2>
           </div>
 
@@ -263,7 +456,7 @@ export default function RevenuePage() {
                           <div className="font-medium text-slate-800">{dish.name}</div>
                           <div className="mt-1.5 h-1.5 w-full max-w-[140px] overflow-hidden rounded-full bg-slate-100">
                             <div
-                              className="h-full rounded-full bg-[#EA580C]"
+                              className="h-full rounded-full bg-[#0B74E5]"
                               style={{ width: `${Math.max(share, 8)}%` }}
                             />
                           </div>
@@ -271,7 +464,7 @@ export default function RevenuePage() {
                         <td className="py-3 text-right font-medium text-slate-700 tabular-nums">
                           {dish.quantity}
                         </td>
-                        <td className="py-3 text-right font-semibold text-[#EA580C] tabular-nums">
+                        <td className="py-3 text-right font-semibold text-[#0B74E5] tabular-nums">
                           {formatMoney(dish.revenue)}
                         </td>
                       </tr>

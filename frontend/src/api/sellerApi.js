@@ -1,3 +1,4 @@
+import axios from 'axios';
 import axiosClient, { USE_MOCK } from './axiosClient.js';
 import {
   getMockAdminStore,
@@ -6,27 +7,20 @@ import {
 } from '../mocks/mockSessionStore.js';
 import { buildMockOrder, normalizeOrder } from './orderApi.js';
 
-const SHOP_MEDIA_KEY = 'foodorder_shop_media';
-const DISH_IMAGES_KEY = 'foodorder_dish_images';
+import {
+  DISH_IMAGES_KEY,
+  readStorageMap,
+  writeStorageMap,
+  saveShopMedia,
+  mergeShopWithMedia,
+  mergeDishWithLocalImage,
+  notifyShopUpdated,
+} from '../utils/shopMediaStorage.js';
+
 const HIDDEN_DISHES_KEY = 'foodorder_hidden_dishes';
-
-const readMap = (key) => {
-  try {
-    const raw = localStorage.getItem(key);
-    const parsed = raw ? JSON.parse(raw) : {};
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-};
-
-const writeMap = (key, data) => {
-  try {
-    localStorage.setItem(key, JSON.stringify(data));
-  } catch {
-    // Bỏ qua lỗi bộ nhớ / chế độ ẩn danh
-  }
-};
+const readMap = readStorageMap;
+const writeMap = writeStorageMap;
+const normalizePhone = (phone) => String(phone || '').replace(/[\s.-]/g, '').trim();
 
 const readCurrentUser = () => {
   try {
@@ -80,27 +74,16 @@ function getCurrentSellerContext() {
   return { user, seller, shop };
 }
 
-const mergeShopMedia = (shop) => {
-  if (!shop) return null;
-  const media = readMap(SHOP_MEDIA_KEY)[shop.id] || {};
-  return {
-    ...shop,
-    avatar: media.avatar || shop.avatar || '',
-    cover: media.cover || shop.cover || '',
-    cuisineType: media.cuisineType || shop.cuisineType || '',
-    licenseImage: media.licenseImage || shop.licenseImage || '',
-  };
-};
+const mergeShopMedia = (shop) => mergeShopWithMedia(shop);
 
 const mergeDish = (dish, categories = []) => {
-  const imgMap = readMap(DISH_IMAGES_KEY);
-  const catId = dish.categoryId ?? dish.category?.id ?? dish.DANH_MUCMaDanhMuc;
-  const cat = dish.category || categories.find((c) => c.id === catId) || null;
+  const withImg = mergeDishWithLocalImage(dish);
+  const catId = withImg.categoryId ?? withImg.category?.id ?? withImg.DANH_MUCMaDanhMuc;
+  const cat = withImg.category || categories.find((c) => c.id === catId) || null;
   return {
-    ...dish,
+    ...withImg,
     categoryId: catId,
     category: cat ? { id: cat.id, name: cat.name } : null,
-    image: imgMap[dish.id] || dish.image || '',
   };
 };
 
@@ -121,9 +104,14 @@ const localIsoDate = (date = new Date()) => {
   return `${y}-${m}-${d}`;
 };
 
-const resolveDatePreset = (preset) => {
+export const resolveRevenueDateRange = (preset = '7days', customRange = {}) => {
   const now = new Date();
   const today = localIsoDate(now);
+  if (preset === 'custom') {
+    const start = customRange?.startDate || customRange?.from || today;
+    const end = customRange?.endDate || customRange?.to || today;
+    return start <= end ? { from: start, to: end } : { from: end, to: start };
+  }
   if (preset === 'today') return { from: today, to: today };
   if (preset === 'month') {
     const start = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -132,6 +120,35 @@ const resolveDatePreset = (preset) => {
   // Mặc định 7 ngày qua
   const weekAgo = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
   return { from: localIsoDate(weekAgo), to: today };
+};
+
+const parseFilenameFromDisposition = (disposition, fallback) => {
+  if (!disposition) return fallback;
+  const utfMatch = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utfMatch?.[1]) {
+    try {
+      return decodeURIComponent(utfMatch[1].replace(/["']/g, '').trim());
+    } catch {
+      return utfMatch[1].replace(/["']/g, '').trim();
+    }
+  }
+  const simpleMatch = disposition.match(/filename="?([^";]+)"?/i);
+  return simpleMatch?.[1]?.trim() || fallback;
+};
+
+const parseBlobErrorPayload = async (error) => {
+  const data = error?.response?.data;
+  if (!data) return null;
+  if (typeof Blob !== 'undefined' && data instanceof Blob) {
+    try {
+      const text = await data.text();
+      return JSON.parse(text);
+    } catch {
+      return null;
+    }
+  }
+  if (typeof data === 'object') return data;
+  return null;
 };
 
 export const sellerApi = {
@@ -159,22 +176,51 @@ export const sellerApi = {
   },
 
   async updateMyShop({ name, address, phone, description, openingHours, avatar, cover }) {
+    const cleanPhone = normalizePhone(phone);
     return withFallback(
       async () => {
         const res = await axiosClient.put('/seller/shop', {
           name: name.trim(),
           address: address.trim(),
-          phone: phone.trim(),
+          phone: cleanPhone,
           description: description?.trim() || '',
           openingHours: openingHours?.trim() || '',
         });
         const shop = res?.data;
+        let mediaOk = true;
         if (shop?.id) {
-          const media = readMap(SHOP_MEDIA_KEY);
-          media[shop.id] = { ...(media[shop.id] || {}), ...(avatar !== undefined ? { avatar } : {}), ...(cover !== undefined ? { cover } : {}) };
-          writeMap(SHOP_MEDIA_KEY, media);
+          const saved = saveShopMedia(shop.id, {
+            ...(avatar !== undefined ? { avatar } : {}),
+            ...(cover !== undefined ? { cover } : {}),
+          });
+          mediaOk = saved.ok;
+
+          const mockStore = getMockAdminStore();
+          const mockTarget = mockStore.shops.find((sh) => Number(sh.id) === Number(shop.id));
+          if (mockTarget) {
+            Object.assign(mockTarget, {
+              name: shop.name,
+              address: shop.address,
+              phone: shop.phone,
+              description: shop.description,
+              openingHours: shop.openingHours,
+              status: shop.status,
+            });
+          }
         }
-        return { success: true, message: res?.message || 'Cập nhật thông tin cửa hàng thành công', data: mergeShopMedia(shop) };
+        const merged = mergeShopMedia(shop);
+        notifyShopUpdated(merged);
+        return {
+          success: true,
+          message: res?.message || 'Cập nhật thông tin cửa hàng thành công',
+          data: merged,
+          ...(mediaOk
+            ? {}
+            : {
+                mediaWarning:
+                  'Đã lưu thông tin văn bản, nhưng bộ nhớ trình duyệt đầy nên chưa lưu được ảnh cửa hàng.',
+              }),
+        };
       },
       () => {
         const { shop } = getCurrentSellerContext();
@@ -184,13 +230,26 @@ export const sellerApi = {
         }
         shop.name = name.trim();
         shop.address = address.trim();
-        shop.phone = phone.trim();
+        shop.phone = cleanPhone;
         shop.description = description?.trim() || '';
         shop.openingHours = openingHours?.trim() || '';
-        const media = readMap(SHOP_MEDIA_KEY);
-        media[shop.id] = { ...(media[shop.id] || {}), ...(avatar !== undefined ? { avatar } : {}), ...(cover !== undefined ? { cover } : {}) };
-        writeMap(SHOP_MEDIA_KEY, media);
-        return { success: true, message: 'Cập nhật thông tin cửa hàng thành công', data: mergeShopMedia(shop) };
+        const saved = saveShopMedia(shop.id, {
+          ...(avatar !== undefined ? { avatar } : {}),
+          ...(cover !== undefined ? { cover } : {}),
+        });
+        const merged = mergeShopMedia(shop);
+        notifyShopUpdated(merged);
+        return {
+          success: true,
+          message: 'Cập nhật thông tin cửa hàng thành công',
+          data: merged,
+          ...(saved.ok
+            ? {}
+            : {
+                mediaWarning:
+                  'Đã lưu thông tin văn bản, nhưng ảnh vượt giới hạn bộ nhớ trình duyệt nên chưa lưu được.',
+              }),
+        };
       }
     );
   },
@@ -199,7 +258,14 @@ export const sellerApi = {
     return withFallback(
       async () => {
         const res = await axiosClient.patch('/seller/shop/status', { status });
-        return { success: true, message: res?.message, data: mergeShopMedia(res?.data) };
+        const shop = res?.data;
+        if (shop?.id) {
+          const mockTarget = getMockAdminStore().shops.find((sh) => Number(sh.id) === Number(shop.id));
+          if (mockTarget) mockTarget.status = shop.status;
+        }
+        const merged = mergeShopMedia(shop);
+        notifyShopUpdated(merged);
+        return { success: true, message: res?.message, data: merged };
       },
       () => {
         const { shop } = getCurrentSellerContext();
@@ -208,16 +274,19 @@ export const sellerApi = {
           throw createMockHttpError(403, 'Cửa hàng chưa được duyệt', 'SHOP_NOT_APPROVED');
         }
         shop.status = status;
+        const merged = mergeShopMedia(shop);
+        notifyShopUpdated(merged);
         return {
           success: true,
           message: status === 'OPEN' ? 'Cửa hàng đã mở cửa đón khách' : 'Cửa hàng đã chuyển sang tạm nghỉ',
-          data: mergeShopMedia(shop),
+          data: merged,
         };
       }
     );
   },
 
   async registerShop({ name, address, phone, cuisineType, description, openingHours, licenseImage }) {
+    const cleanPhone = normalizePhone(phone);
     const cleanDesc = [cuisineType ? `Loại hình: ${cuisineType}.` : '', description?.trim() || '']
       .filter(Boolean)
       .join(' ');
@@ -227,17 +296,20 @@ export const sellerApi = {
         const res = await axiosClient.post('/shops', {
           name: name.trim(),
           address: address.trim(),
-          phone: phone.trim(),
+          phone: cleanPhone,
           description: cleanDesc,
           openingHours: openingHours?.trim() || '07:00 - 21:00',
         });
         const created = res?.data;
         if (created?.id) {
-          const media = readMap(SHOP_MEDIA_KEY);
-          media[created.id] = { ...(media[created.id] || {}), cuisineType: cuisineType || '', licenseImage: licenseImage || '' };
-          writeMap(SHOP_MEDIA_KEY, media);
+          saveShopMedia(created.id, {
+            cuisineType: cuisineType || '',
+            licenseImage: licenseImage || '',
+          });
         }
-        return { success: true, message: res?.message, data: mergeShopMedia(created) };
+        const merged = mergeShopMedia(created);
+        notifyShopUpdated(merged);
+        return { success: true, message: res?.message, data: merged };
       },
       () => {
         const s = getMockAdminStore();
@@ -262,7 +334,7 @@ export const sellerApi = {
             id: nextSellerId,
             fullName: ctx.user?.fullName || ctx.seller?.fullName || 'Chủ quán mới',
             email: ctx.seller?.email || `${baseUser}${nextSellerId}@foodorder.vn`,
-            phone: phone.trim(),
+            phone: cleanPhone,
             accountId: nextAccId,
           };
           s.sellers.push(targetSeller);
@@ -271,16 +343,17 @@ export const sellerApi = {
         if (existingShop && existingShop.status === 'REJECTED') {
           existingShop.name = name.trim();
           existingShop.address = address.trim();
-          existingShop.phone = phone.trim();
+          existingShop.phone = cleanPhone;
           existingShop.description = cleanDesc;
           existingShop.openingHours = openingHours?.trim() || '07:00 - 21:00';
           existingShop.status = 'PENDING_APPROVAL';
           existingShop.rejectReason = null;
           existingShop.createdAt = new Date().toISOString();
 
-          const media = readMap(SHOP_MEDIA_KEY);
-          media[existingShop.id] = { ...(media[existingShop.id] || {}), cuisineType: cuisineType || '', licenseImage: licenseImage || '' };
-          writeMap(SHOP_MEDIA_KEY, media);
+          saveShopMedia(existingShop.id, {
+            cuisineType: cuisineType || '',
+            licenseImage: licenseImage || '',
+          });
           return {
             success: true,
             message: 'Đã gửi lại yêu cầu đăng ký cửa hàng, vui lòng chờ Admin duyệt',
@@ -293,7 +366,7 @@ export const sellerApi = {
           id: nextShopId,
           name: name.trim(),
           address: address.trim(),
-          phone: phone.trim(),
+          phone: cleanPhone,
           description: cleanDesc,
           openingHours: openingHours?.trim() || '07:00 - 21:00',
           status: 'PENDING_APPROVAL',
@@ -302,9 +375,10 @@ export const sellerApi = {
           sellerId: targetSeller.id,
         };
         s.shops.push(createdShop);
-        const media = readMap(SHOP_MEDIA_KEY);
-        media[nextShopId] = { cuisineType: cuisineType || '', licenseImage: licenseImage || '' };
-        writeMap(SHOP_MEDIA_KEY, media);
+        saveShopMedia(nextShopId, {
+          cuisineType: cuisineType || '',
+          licenseImage: licenseImage || '',
+        });
         return {
           success: true,
           message: 'Đã gửi yêu cầu đăng ký mở quán, hồ sơ đã đồng bộ sang Admin duyệt',
@@ -392,6 +466,7 @@ export const sellerApi = {
           hidden[created.id] = created;
           writeMap(HIDDEN_DISHES_KEY, hidden);
         }
+        notifyShopUpdated({ id: Number(shopId) });
         return { success: true, message: 'Đã thêm món mới', data: mergeDish(created) };
       },
       () => {
@@ -415,6 +490,7 @@ export const sellerApi = {
           imgs[nextId] = image;
           writeMap(DISH_IMAGES_KEY, imgs);
         }
+        notifyShopUpdated({ id: targetShopId });
         return { success: true, message: 'Đã thêm món mới', data: mergeDish(dish, s.categories) };
       }
     );
@@ -444,6 +520,7 @@ export const sellerApi = {
         if (status === 'UNAVAILABLE') hidden[dishId] = updated;
         else if (status === 'AVAILABLE') delete hidden[dishId];
         writeMap(HIDDEN_DISHES_KEY, hidden);
+        notifyShopUpdated({ id: updated?.shopId ?? updated?.shop?.id ?? null });
         return { success: true, message: 'Đã cập nhật món ăn', data: mergeDish(updated) };
       },
       () => {
@@ -462,6 +539,7 @@ export const sellerApi = {
           else delete imgs[dish.id];
           writeMap(DISH_IMAGES_KEY, imgs);
         }
+        notifyShopUpdated({ id: dish.shopId });
         return { success: true, message: 'Đã cập nhật món ăn', data: mergeDish(dish, s.categories) };
       }
     );
@@ -478,6 +556,7 @@ export const sellerApi = {
           const hidden = readMap(HIDDEN_DISHES_KEY);
           delete hidden[dishId];
           writeMap(HIDDEN_DISHES_KEY, hidden);
+          notifyShopUpdated(null);
           return res;
         } catch (err) {
           if (!isNetworkFallbackError(err)) {
@@ -500,7 +579,9 @@ export const sellerApi = {
             'DISH_IN_USE'
           );
         }
+        const removed = s.dishes[idx];
         s.dishes.splice(idx, 1);
+        notifyShopUpdated({ id: removed.shopId });
         return { success: true, message: 'Đã xóa món ăn' };
       }
     );
@@ -551,8 +632,8 @@ export const sellerApi = {
   // -------------------------------------------------------------------------
   // Thống kê doanh thu cửa hàng (Use Case 19)
   // -------------------------------------------------------------------------
-  async getShopRevenue(preset = '7days') {
-    const { from, to } = resolveDatePreset(preset);
+  async getShopRevenue(preset = '7days', customRange = {}) {
+    const { from, to } = resolveRevenueDateRange(preset, customRange);
 
     return withFallback(
       async () => {
@@ -560,38 +641,54 @@ export const sellerApi = {
         const shop = shopRes?.data;
         if (!shop?.id) throw createMockHttpError(404, 'Chưa có cửa hàng', 'SHOP_NOT_FOUND');
 
-        const [revRes, histRes, activeRes] = await Promise.all([
-          axiosClient.get(`/shops/${shop.id}/statistics/revenue`, {
-            params: { groupBy: 'day', from, to },
-          }),
-          axiosClient.get('/seller/orders/history', { params: { page: 1, limit: 50, from, to } }).catch(() => null),
-          axiosClient.get('/seller/orders', { params: { page: 1, limit: 50 } }).catch(() => null),
-        ]);
-
-        const raw = revRes?.data || {};
-        const histItems = histRes?.data?.items || [];
-        const activeItems = (activeRes?.data?.items || []).filter((o) => {
-          const dStr = localIsoDate(new Date(o.createdAt));
-          return dStr >= from && dStr <= to;
+        const revRes = await axiosClient.get(`/shops/${shop.id}/statistics/revenue`, {
+          params: { groupBy: 'day', from, to },
         });
+        const raw = revRes?.data || {};
 
-        const allIds = new Map();
-        [...histItems, ...activeItems].forEach((o) => allIds.set(o.id, o));
-        const allPeriodOrders = [...allIds.values()];
-        const cancelledCount = allPeriodOrders.filter((o) => o.status === 'CANCELLED' || o.status === 'REJECTED').length;
-        const cancelRate = allPeriodOrders.length > 0 ? (cancelledCount / allPeriodOrders.length) * 100 : 0;
+        let cancelledCount = raw.summary?.cancelledOrders;
+        let cancelRate = raw.summary?.cancelRate;
+
+        // Fallback tương thích nếu backend cũ chưa trả cancelledOrders/cancelRate trực tiếp
+        if (cancelledCount === undefined || cancelRate === undefined) {
+          const [histRes, activeRes] = await Promise.all([
+            axiosClient.get('/seller/orders/history', { params: { page: 1, limit: 50, from, to } }).catch(() => null),
+            axiosClient.get('/seller/orders', { params: { page: 1, limit: 50 } }).catch(() => null),
+          ]);
+          const histItems = histRes?.data?.items || [];
+          const activeItems = (activeRes?.data?.items || []).filter((o) => {
+            const dStr = localIsoDate(new Date(o.createdAt));
+            return dStr >= from && dStr <= to;
+          });
+          const allIds = new Map();
+          [...histItems, ...activeItems].forEach((o) => allIds.set(o.id, o));
+          const allPeriodOrders = [...allIds.values()];
+          cancelledCount = allPeriodOrders.filter(
+            (o) => o.status === 'CANCELLED' || o.status === 'REJECTED'
+          ).length;
+          cancelRate =
+            allPeriodOrders.length > 0
+              ? Number(((cancelledCount / allPeriodOrders.length) * 100).toFixed(1))
+              : 0;
+        }
 
         return {
           success: true,
           data: {
-            shopName: shop.name,
-            range: { from, to },
+            shopName: raw.shopName || shop.name,
+            range: raw.range || { from, to },
             summary: {
               totalRevenue: raw.summary?.totalRevenue || 0,
+              grossFoodRevenue: raw.summary?.grossFoodRevenue,
+              storeDiscountCost: raw.summary?.storeDiscountCost,
+              commissionableRevenue: raw.summary?.commissionableRevenue,
+              platformCommission: raw.summary?.platformCommission,
+              commissionRate: raw.summary?.commissionRate ?? 3,
               totalOrders: raw.summary?.totalOrders || 0,
               averageOrderValue: raw.summary?.averageOrderValue || 0,
-              cancelledOrders: cancelledCount,
-              cancelRate: Number(cancelRate.toFixed(1)),
+              totalAllOrders: raw.summary?.totalAllOrders,
+              cancelledOrders: cancelledCount || 0,
+              cancelRate: Number(cancelRate || 0),
             },
             series: raw.series || [],
             topDishes: raw.topDishes || [],
@@ -618,17 +715,51 @@ export const sellerApi = {
         const cancelledCount = periodOrders.filter(
           (o) => o.status === 'CANCELLED' || o.status === 'REJECTED'
         ).length;
-        const totalRevenue = completedPaid.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+        const evalOrderFinancials = (o) => {
+          const itemsSum = (o.items || []).reduce(
+            (sum, it) => sum + Number(it.price || 0) * Number(it.quantity || 0),
+            0
+          );
+          const shippingFee = Math.max(0, Number(o.shippingFee || 0));
+          const foodSubtotal =
+            Number(o.foodSubtotal || 0) > 0
+              ? Number(o.foodSubtotal)
+              : itemsSum > 0
+                ? itemsSum
+                : Math.max(
+                    0,
+                    Number(o.totalAmount || 0) + Number(o.platformDiscountAmount || 0) - shippingFee
+                  );
+          const platformDiscount = Math.max(0, Number(o.platformDiscountAmount || 0));
+          const storeDiscount =
+            o.storeDiscountAmount !== undefined && o.storeDiscountAmount !== null
+              ? Math.max(0, Number(o.storeDiscountAmount))
+              : itemsSum > 0
+                ? Math.max(0, itemsSum + shippingFee - Number(o.totalAmount || 0) - platformDiscount)
+                : 0;
+          const commissionable = Math.max(0, foodSubtotal - storeDiscount);
+          const rate = o.commissionRate !== undefined && o.commissionRate !== null ? Number(o.commissionRate) : 3;
+          const platformCommission = Math.round((commissionable * rate) / 100);
+          const storeNet = Math.max(0, commissionable - platformCommission);
+          return { foodSubtotal, storeDiscount, commissionable, platformCommission, storeNet };
+        };
+
+        const financials = completedPaid.map((o) => ({ order: o, ...evalOrderFinancials(o) }));
+        const grossFoodRevenue = financials.reduce((sum, f) => sum + f.foodSubtotal, 0);
+        const storeDiscountCost = financials.reduce((sum, f) => sum + f.storeDiscount, 0);
+        const commissionableRevenue = financials.reduce((sum, f) => sum + f.commissionable, 0);
+        const platformCommission = financials.reduce((sum, f) => sum + f.platformCommission, 0);
+        const totalRevenue = financials.reduce((sum, f) => sum + f.storeNet, 0);
         const totalOrders = completedPaid.length;
         const averageOrderValue = totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0;
         const cancelRate =
           periodOrders.length > 0 ? Number(((cancelledCount / periodOrders.length) * 100).toFixed(1)) : 0;
 
         const dayMap = new Map();
-        completedPaid.forEach((o) => {
+        financials.forEach(({ order: o, storeNet }) => {
           const day = localIsoDate(new Date(o.createdAt));
           const cur = dayMap.get(day) || { period: day, revenue: 0, orders: 0 };
-          cur.revenue += Number(o.totalAmount || 0);
+          cur.revenue += storeNet;
           cur.orders += 1;
           dayMap.set(day, cur);
         });
@@ -651,8 +782,12 @@ export const sellerApi = {
         });
 
         const topDishes = [...dishStats.values()]
+          .map((d) => ({
+            ...d,
+            averagePrice: d.quantity > 0 ? Math.round(d.revenue / d.quantity) : 0,
+          }))
           .sort((a, b) => b.quantity - a.quantity || b.revenue - a.revenue)
-          .slice(0, 6);
+          .slice(0, 5);
 
         return {
           success: true,
@@ -661,6 +796,11 @@ export const sellerApi = {
             range: { from, to },
             summary: {
               totalRevenue,
+              grossFoodRevenue,
+              storeDiscountCost,
+              commissionableRevenue,
+              platformCommission,
+              commissionRate: 3,
               totalOrders,
               averageOrderValue,
               cancelledOrders: cancelledCount,
@@ -672,5 +812,67 @@ export const sellerApi = {
         };
       }
     );
+  },
+
+  async exportShopRevenueExcel({ startDate, endDate, preset } = {}) {
+    const baseURL = axiosClient.defaults.baseURL || 'http://localhost:5001/api/v1';
+    let token = null;
+    try {
+      token = localStorage.getItem('accessToken');
+    } catch {
+      token = null;
+    }
+
+    try {
+      const response = await axios.get(`${baseURL}/seller/revenue/export`, {
+        params: {
+          ...(startDate ? { startDate } : {}),
+          ...(endDate ? { endDate } : {}),
+          ...(preset ? { preset } : {}),
+        },
+        responseType: 'blob',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+
+      const disposition =
+        response?.headers?.['content-disposition'] ||
+        response?.headers?.['Content-Disposition'];
+      const fallbackDate = endDate || startDate || localIsoDate(new Date());
+      const fileName = parseFilenameFromDisposition(
+        disposition,
+        `ThongKeDoanhThu_${fallbackDate}.xlsx`
+      );
+
+      return { blob: response.data, fileName };
+    } catch (error) {
+      if (error?.response?.status === 401) {
+        try {
+          localStorage.removeItem('accessToken');
+          localStorage.removeItem('currentUser');
+        } catch {}
+        if (window.location.pathname !== '/login') {
+          window.location.href = '/login';
+        }
+      }
+
+      const payload = await parseBlobErrorPayload(error);
+      if (payload) {
+        throw createMockHttpError(
+          error.response?.status || 400,
+          payload.message || 'Không thể xuất báo cáo Excel.',
+          payload.errorCode || 'EXPORT_ERROR'
+        );
+      }
+
+      if (!error?.response) {
+        throw createMockHttpError(
+          503,
+          'Không thể kết nối máy chủ để xuất báo cáo Excel. Vui lòng kiểm tra backend và thử lại.',
+          'BACKEND_UNREACHABLE'
+        );
+      }
+
+      throw error;
+    }
   },
 };

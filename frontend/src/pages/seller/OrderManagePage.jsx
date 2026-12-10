@@ -197,14 +197,14 @@ export default function OrderManagePage() {
               onClick={() => setTab(t.key)}
               className={`shrink-0 inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer ${
                 active
-                  ? 'border-[#EA580C] bg-[#EA580C] text-white'
-                  : 'border-slate-200 bg-white text-slate-600 hover:bg-orange-50/70'
+                  ? 'border-[#0B74E5] bg-[#0B74E5] text-white'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-sky-50/80'
               }`}
             >
               <span>{t.label}</span>
               <span
                 className={`min-w-[1.5rem] rounded-full px-1.5 py-0.5 text-xs tabular-nums ${
-                  active ? 'bg-white/20 text-white' : 'bg-orange-50 text-[#EA580C]'
+                  active ? 'bg-white/20 text-white' : 'bg-sky-50 text-[#0B74E5]'
                 }`}
               >
                 {counts[t.key]}
@@ -218,7 +218,7 @@ export default function OrderManagePage() {
         <Skeleton />
       ) : visible.length === 0 && !error ? (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-200 bg-white py-16 text-slate-500">
-          <ClipboardList className="h-9 w-9 text-orange-300" strokeWidth={1.6} />
+          <ClipboardList className="h-9 w-9 text-sky-300" strokeWidth={1.6} />
           <p className="font-semibold text-slate-700">Chưa có đơn hàng</p>
           <p className="text-sm text-slate-400">
             Không có đơn nào trong mục “{TABS.find((t) => t.key === tab)?.label}”
@@ -237,7 +237,7 @@ export default function OrderManagePage() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
                   transition={cardTransition}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-[border-color,box-shadow] hover:border-orange-200 hover:shadow-md"
+                  className="flex flex-col justify-between rounded-2xl border border-sky-100 bg-white p-5 shadow-xs transition-[border-color,box-shadow] hover:border-sky-300 hover:shadow-md"
                 >
                   <div>
                     <header className="flex flex-wrap items-start justify-between gap-2">
@@ -257,17 +257,17 @@ export default function OrderManagePage() {
                       </div>
                     </header>
 
-                    <div className="mt-4 space-y-1.5 rounded-xl border border-orange-100 bg-orange-50/50 p-3 text-sm text-slate-700">
+                    <div className="mt-4 space-y-1.5 rounded-xl border border-sky-100 bg-sky-50/60 p-3 text-sm text-slate-700">
                       <p className="flex items-center gap-2 font-semibold text-slate-900">
-                        <User className="h-4 w-4 text-[#EA580C]" strokeWidth={1.6} />
+                        <User className="h-4 w-4 text-[#0B74E5]" strokeWidth={1.6} />
                         {o.receiverName || o.customer?.fullName || 'Khách hàng'}
                       </p>
                       <p className="flex items-center gap-2 tabular-nums text-slate-600">
-                        <Phone className="h-4 w-4 text-[#EA580C]" strokeWidth={1.6} />
+                        <Phone className="h-4 w-4 text-[#0B74E5]" strokeWidth={1.6} />
                         {o.receiverPhone || '—'}
                       </p>
                       <p className="flex items-start gap-2 text-slate-600">
-                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#EA580C]" strokeWidth={1.6} />
+                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#0B74E5]" strokeWidth={1.6} />
                         <span>{o.deliveryAddress || '—'}</span>
                       </p>
                     </div>
@@ -316,7 +316,7 @@ export default function OrderManagePage() {
                   <footer className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                     <div>
                       <p className="text-xs text-slate-500">Tổng thanh toán</p>
-                      <p className="text-xl font-semibold tabular-nums text-[#EA580C]">
+                      <p className="text-xl font-semibold tabular-nums text-[#0B74E5]">
                         {formatMoney(o.totalAmount)}
                       </p>
                     </div>
@@ -340,7 +340,7 @@ export default function OrderManagePage() {
                             type="button"
                             disabled={isBusy}
                             onClick={() => confirmOrder(o)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#EA580C] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-orange-700 disabled:opacity-50 cursor-pointer"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B74E5] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0284C7] disabled:opacity-50 cursor-pointer"
                           >
                             <Check className="h-4 w-4" strokeWidth={1.75} />
                             Xác nhận đơn
@@ -353,7 +353,7 @@ export default function OrderManagePage() {
                           type="button"
                           disabled={isBusy}
                           onClick={() => handover(o)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#EA580C] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-orange-700 disabled:opacity-50 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B74E5] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0284C7] disabled:opacity-50 cursor-pointer"
                         >
                           <Truck className="h-4 w-4" strokeWidth={1.75} />
                           Bàn giao giao hàng
@@ -365,7 +365,7 @@ export default function OrderManagePage() {
                           type="button"
                           disabled={isBusy}
                           onClick={() => complete(o)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#EA580C] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-orange-700 disabled:opacity-50 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B74E5] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0284C7] disabled:opacity-50 cursor-pointer"
                         >
                           <PackageCheck className="h-4 w-4" strokeWidth={1.75} />
                           Hoàn tất
@@ -413,7 +413,7 @@ export default function OrderManagePage() {
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Ví dụ: Quán tạm hết nguyên liệu cho món này"
-            className="w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-800 outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+            className="w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-800 outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
           />
         </form>
       </AdminModal>

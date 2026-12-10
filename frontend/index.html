@@ -4,9 +4,38 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>FoodOrder VN - Đặt Món Ăn Trực Tuyến</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['"Be Vietnam Pro"', 'system-ui', '-apple-system', 'sans-serif'],
+            },
+            colors: {
+              brand: {
+                50: '#F0F9FF',
+                100: '#E0F2FE',
+                200: '#BAE6FD',
+                400: '#38BDF8',
+                500: '#0EA5E9',
+                600: '#0284C7',
+                700: '#0B74E5',
+                800: '#1D4ED8',
+              },
+            },
+          },
+        },
+      };
+    </script>
   </head>
-  <body class="bg-slate-50 text-slate-900">
+  <body class="bg-[#F4F8FC] text-slate-900 font-sans antialiased selection:bg-sky-100 selection:text-sky-900">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

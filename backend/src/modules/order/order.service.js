@@ -24,6 +24,12 @@ import {
 } from "./order.rules.js";
 import * as paymentRepository from "./payment.repository.js";
 import { refundIfPaid } from "./refund.service.js";
+import {
+    commitVouchersUsageForOrder,
+    getOrderVoucherDetails,
+    releaseVouchersForOrder,
+    validateAndPrepareVouchersForOrder
+} from "../promotion/promotion.service.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -78,7 +84,50 @@ export const createOrder = async (customerId, data) => {
             quantity: item.quantity,
             price: item.dish.price // đơn giá chốt tại thời điểm đặt
         }));
-        const totalAmount = calculateTotal(items);
+        const subtotal = calculateTotal(items);
+        const shippingFee = Math.max(0, Math.round(Number(data.shippingFee || 0)));
+
+        const hasVoucherInput = Boolean(
+            data.voucherCode ||
+                data.platformVoucherCode ||
+                data.storeVoucherCode ||
+                (Array.isArray(data.voucherCodes) && data.voucherCodes.length > 0)
+        );
+
+        const voucherPrep = hasVoucherInput
+            ? await validateAndPrepareVouchersForOrder(
+                  {
+                      customerId,
+                      voucherCode: data.voucherCode,
+                      platformVoucherCode: data.platformVoucherCode,
+                      storeVoucherCode: data.storeVoucherCode,
+                      voucherCodes: data.voucherCodes,
+                      shopId: shop.id,
+                      items: cart.items,
+                      subtotal,
+                      shippingFee,
+                      serviceFee: 0
+                  },
+                  tx
+              )
+            : {
+                  appliedVouchers: [],
+                  platformVoucherPrep: null,
+                  storeVoucherPrep: null,
+                  platformDiscountAmount: 0,
+                  storeDiscountAmount: 0,
+                  totalDiscountAmount: 0,
+                  discountAmount: 0,
+                  storeNetRevenue: subtotal,
+                  finalTotal: subtotal + shippingFee
+              };
+
+        const platformDiscountAmount = voucherPrep.platformDiscountAmount || 0;
+        const storeDiscountAmount = voucherPrep.storeDiscountAmount || 0;
+        const totalDiscountAmount = voucherPrep.totalDiscountAmount || 0;
+        const serviceFee = 0;
+        const storeNetRevenue = Math.max(0, subtotal - storeDiscountAmount - serviceFee);
+        const totalAmount = Math.max(0, subtotal + shippingFee - totalDiscountAmount);
 
         // Xóa giỏ trước khi tạo đơn. Nếu hai request đặt hàng chạy cùng lúc, request thứ hai
         // sẽ chờ khóa dòng rồi xóa được 0 món và bị từ chối, nên không bao giờ tạo hai đơn từ một giỏ.
@@ -88,10 +137,17 @@ export const createOrder = async (customerId, data) => {
         }
         await orderRepository.resetCartSubtotal(cart.id, tx);
 
-        return orderRepository.create(
+        const createdOrder = await orderRepository.create(
             {
                 customerId,
                 shopId: shop.id,
+                foodSubtotal: subtotal,
+                shippingFee,
+                platformDiscountAmount,
+                storeDiscountAmount,
+                totalDiscountAmount,
+                serviceFee,
+                storeNetRevenue,
                 totalAmount,
                 status: ORDER_STATUS.PENDING,
                 receiverName: data.receiverName,
@@ -109,9 +165,67 @@ export const createOrder = async (customerId, data) => {
             },
             tx
         );
+
+        if (voucherPrep.appliedVouchers.length > 0) {
+            await commitVouchersUsageForOrder(
+                {
+                    customerId,
+                    orderId: createdOrder.id,
+                    shopId: shop.id,
+                    foodSubtotal: subtotal,
+                    shippingFee,
+                    serviceFee,
+                    platformDiscountAmount,
+                    storeDiscountAmount,
+                    totalDiscountAmount,
+                    totalAmount,
+                    storeNetRevenue,
+                    appliedVouchers: voucherPrep.appliedVouchers
+                },
+                tx
+            );
+        }
+
+        const formatVoucherBrief = (entry, fundingSource) =>
+            entry?.voucher
+                ? {
+                      voucherId: entry.voucher.id,
+                      voucherCode: entry.voucher.code,
+                      promotionId: entry.promotion?.id ?? null,
+                      promotionName: entry.promotion?.name ?? null,
+                      fundingSource,
+                      sponsorLabel:
+                          fundingSource === "STORE"
+                              ? `Cửa hàng ${shop.name} tài trợ`
+                              : "Sàn FoodOrder VN tài trợ",
+                      discountAmount: entry.discountAmount,
+                      status: "APPLIED"
+                  }
+                : null;
+
+        const platformVoucher = formatVoucherBrief(voucherPrep.platformVoucherPrep, "PLATFORM");
+        const storeVoucher = formatVoucherBrief(voucherPrep.storeVoucherPrep, "STORE");
+        const vouchers = [platformVoucher, storeVoucher].filter(Boolean);
+
+        return {
+            createdOrder,
+            voucherDetails: {
+                platformVoucher,
+                storeVoucher,
+                vouchers,
+                legacySummary: vouchers[0]
+                    ? {
+                          voucherCode: vouchers[0].voucherCode,
+                          promotionName: vouchers[0].promotionName,
+                          discountAmount: totalDiscountAmount,
+                          status: "APPLIED"
+                      }
+                    : null
+            }
+        };
     });
 
-    return orderMapper.toOrderResponse(order);
+    return orderMapper.toOrderResponse(order.createdOrder, order.voucherDetails, ROLES.CUSTOMER);
 };
 
 export const listMyOrders = async (customerId, query) => {
@@ -131,7 +245,8 @@ export const getOrderDetail = async (viewer, orderId) => {
     if (viewer.role === ROLES.CUSTOMER) assertCustomerOwnsOrder(viewer.customerId, order);
     else if (viewer.role === ROLES.SELLER) await assertSellerOwnsOrder(viewer.sellerId, order);
 
-    return orderMapper.toOrderResponse(order);
+    const voucherDetails = await getOrderVoucherDetails(order.id);
+    return orderMapper.toOrderResponse(order, voucherDetails, viewer.role);
 };
 
 // Khách hủy đơn khi còn PENDING. Đã thanh toán thì đi qua luồng hoàn tiền.
@@ -157,6 +272,7 @@ export const cancelOrder = async (customerId, orderId, reason) => {
         if (changed === 0) throw notCancellable;
 
         await refundIfPaid(current.payments[0], `Khách hủy đơn: ${finalReason}`, tx);
+        await releaseVouchersForOrder(orderId, tx);
         return orderRepository.findDetailById(orderId, tx);
     });
 

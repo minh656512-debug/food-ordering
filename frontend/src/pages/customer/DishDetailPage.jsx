@@ -1,73 +1,166 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, Heart, MapPin, ShoppingCart, Store, UtensilsCrossed } from 'lucide-react';
 import { menuApi } from '../../api/menuApi';
 import Loading from '../../components/common/Loading';
-import { useAddToCart } from '../../hooks/useAddToCart';
+import { useAddToCart, useOrderNow } from '../../hooks/useAddToCart';
+import { useFavorites } from '../../hooks/useFavorites';
 import { formatMoney } from '../../utils/formatMoney';
 
 export default function DishDetailPage() {
   const { id } = useParams();
   const addToCart = useAddToCart();
+  const orderNow = useOrderNow();
+  const { isFavorite, toggleFavorite } = useFavorites();
   const [dish, setDish] = useState(null);
   const [error, setError] = useState('');
+  const [imgError, setImgError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setDish(null);
     setError('');
+    setImgError(false);
     menuApi
       .getDishById(id)
       .then((res) => !cancelled && setDish(res.data))
       .catch((err) => !cancelled && setError(err?.message || 'Không tải được món ăn'));
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
   if (error) {
     return (
-      <div className="space-y-3">
-        <div className="p-4 rounded-xl bg-rose-50 text-rose-700 text-sm">{error}</div>
-        <Link to="/" className="text-sm text-orange-600 font-semibold">← Về trang chủ</Link>
+      <div className="max-w-xl mx-auto space-y-4">
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
+          {error}
+        </div>
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-sm text-[#0B74E5] hover:text-[#0284C7] font-semibold"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Về trang chủ</span>
+        </Link>
       </div>
     );
   }
   if (!dish) return <Loading />;
 
   const unavailable = dish.status !== 'AVAILABLE';
+  const dishId = dish.id || dish.MaMonAn;
+  const liked = isFavorite(dishId);
+
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden max-w-2xl">
-      {dish.image && (
-        <div className="h-64 bg-orange-50 overflow-hidden">
-          <img
-            src={dish.image}
-            alt={dish.name}
-            onError={(e) => { e.currentTarget.style.display = 'none'; }}
-            className="w-full h-full object-cover"
-          />
+    <div className="max-w-3xl mx-auto space-y-4">
+      <Link
+        to="/"
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B74E5] hover:text-[#0284C7] transition-colors"
+      >
+        <ArrowLeft className="w-4 h-4" />
+        <span>Quay lại thực đơn</span>
+      </Link>
+
+      <div className="bg-white rounded-3xl border border-sky-100 shadow-[0_8px_24px_rgba(14,165,233,0.08)] overflow-hidden grid grid-cols-1 md:grid-cols-2">
+        <div className="relative aspect-[4/3] md:aspect-auto md:min-h-[340px] bg-sky-50 flex items-center justify-center overflow-hidden">
+          {dish.image && !imgError ? (
+            <img
+              src={dish.image}
+              alt={dish.name}
+              onError={() => setImgError(true)}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <UtensilsCrossed className="w-12 h-12 text-sky-300" strokeWidth={1.5} />
+          )}
+
+          <button
+            type="button"
+            onClick={() => toggleFavorite(dish)}
+            aria-pressed={liked}
+            aria-label={liked ? `Bỏ thích ${dish.name}` : `Yêu thích ${dish.name}`}
+            className={`absolute top-3.5 right-3.5 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full backdrop-blur-sm text-xs font-semibold transition-colors cursor-pointer shadow-sm ${
+              liked
+                ? 'bg-white text-[#F97316]'
+                : 'bg-slate-900/40 text-white hover:bg-white hover:text-[#F97316]'
+            }`}
+          >
+            <Heart className="w-4 h-4" fill={liked ? 'currentColor' : 'none'} strokeWidth={2} />
+            <span>{liked ? 'Đã thích' : 'Yêu thích'}</span>
+          </button>
         </div>
-      )}
-      <div className="p-6 space-y-4">
-        <Link to="/" className="text-xs text-orange-600 font-semibold">← Quay lại</Link>
-      <div className="flex flex-wrap gap-2 text-xs">
-        {dish.category && <span className="px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 font-semibold">{dish.category.name}</span>}
-        {unavailable && <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold">Tạm hết món</span>}
-      </div>
-      <h1 className="text-2xl font-extrabold">{dish.name}</h1>
-      <p className="text-sm text-slate-600">{dish.description || 'Chưa có mô tả.'}</p>
-      {dish.shop && (
-        <p className="text-sm text-slate-600">
-          🏪 <Link to={`/search?shopId=${dish.shop.id}`} className="font-semibold hover:text-orange-600">{dish.shop.name}</Link> — {dish.shop.address}
-        </p>
-      )}
-      <div className="flex items-center justify-between pt-3 border-t">
-        <span className="text-xl font-extrabold text-orange-600">{formatMoney(dish.price)}</span>
-        <button
-          disabled={unavailable}
-          onClick={(e) => addToCart(dish, e)}
-          className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-        >
-          + Thêm vào giỏ
-        </button>
-      </div>
+
+        <div className="p-6 sm:p-7 flex flex-col justify-between gap-5">
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-2 text-xs">
+              {dish.category && (
+                <span className="px-3 py-1 rounded-full bg-sky-50 border border-sky-100 text-[#0284C7] font-semibold">
+                  {dish.category.name}
+                </span>
+              )}
+              {unavailable && (
+                <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-600 font-semibold">
+                  Tạm hết món
+                </span>
+              )}
+            </div>
+
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">{dish.name}</h1>
+
+            <p className="text-sm text-slate-600 leading-relaxed">
+              {dish.description || 'Món ăn được chế biến tươi ngon mỗi ngày.'}
+            </p>
+
+            {dish.shop && (
+              <div className="rounded-2xl bg-[#F4F8FC] border border-sky-100 p-3.5 space-y-1 text-xs">
+                <Link
+                  to={`/restaurants/${dish.shop.id}`}
+                  state={{ shop: dish.shop }}
+                  className="inline-flex items-center gap-1.5 font-semibold text-slate-900 hover:text-[#0B74E5] transition-colors"
+                >
+                  <Store className="w-4 h-4 text-[#0B74E5]" />
+                  <span>{dish.shop.name}</span>
+                </Link>
+                {dish.shop.address && (
+                  <p className="flex items-start gap-1.5 text-slate-500">
+                    <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                    <span>{dish.shop.address}</span>
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="pt-4 border-t border-sky-100 space-y-3">
+            <div className="flex items-baseline justify-between">
+              <span className="text-xs font-medium text-slate-500">Giá bán</span>
+              <span className="text-2xl font-extrabold text-[#0B74E5] tabular-nums">
+                {formatMoney(dish.price)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={unavailable}
+                onClick={(e) => addToCart(dish, e)}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0284C7] text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+              >
+                <ShoppingCart className="w-4 h-4" />
+                <span>+ Thêm giỏ</span>
+              </button>
+              <button
+                type="button"
+                disabled={unavailable}
+                onClick={() => orderNow(dish)}
+                className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-[#0B74E5] hover:bg-[#0284C7] text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-xs"
+              >
+                Đặt hàng ngay
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

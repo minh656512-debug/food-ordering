@@ -1,3 +1,4 @@
+import axios from 'axios';
 import axiosClient, { USE_MOCK } from './axiosClient.js';
 import { initialMockDb } from '../mocks/mockDatabase.js';
 import {
@@ -60,8 +61,72 @@ async function withFallback(real, mock) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Thống kê toàn hệ thống (Use Case 24)
+// 1. Thống kê toàn hệ thống (Use Case 24 + Nâng cấp Admin Dashboard & Excel)
 // ---------------------------------------------------------------------------
+const toLocalIsoDate = (date = new Date()) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+export const ADMIN_DATE_PRESETS = [
+  { key: 'today', label: 'Hôm nay' },
+  { key: '7days', label: '7 ngày qua' },
+  { key: 'this_month', label: 'Tháng này' },
+  { key: 'custom', label: 'Chọn ngày' },
+];
+
+export const resolveAdminDateRange = (preset = '7days', customRange = {}) => {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayIso = toLocalIsoDate(today);
+
+  if (preset === 'custom') {
+    const startDate = customRange.startDate || todayIso;
+    const endDate = customRange.endDate || todayIso;
+    return startDate <= endDate ? { startDate, endDate } : { startDate: endDate, endDate: startDate };
+  }
+  if (preset === 'today') return { startDate: todayIso, endDate: todayIso };
+  if (preset === 'yesterday') {
+    const yest = new Date(today);
+    yest.setDate(today.getDate() - 1);
+    const yestIso = toLocalIsoDate(yest);
+    return { startDate: yestIso, endDate: yestIso };
+  }
+  if (preset === '30days') {
+    const start = new Date(today);
+    start.setDate(today.getDate() - 29);
+    return { startDate: toLocalIsoDate(start), endDate: todayIso };
+  }
+  if (preset === 'this_week') {
+    const dayOfWeek = today.getDay() === 0 ? 7 : today.getDay();
+    const start = new Date(today);
+    start.setDate(today.getDate() - dayOfWeek + 1);
+    return { startDate: toLocalIsoDate(start), endDate: todayIso };
+  }
+  if (preset === 'this_month') {
+    return { startDate: toLocalIsoDate(new Date(today.getFullYear(), today.getMonth(), 1)), endDate: todayIso };
+  }
+  if (preset === 'last_month') {
+    const start = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+    const end = new Date(today.getFullYear(), today.getMonth(), 0);
+    return { startDate: toLocalIsoDate(start), endDate: toLocalIsoDate(end) };
+  }
+  if (preset === 'this_quarter') {
+    const qStartMonth = Math.floor(today.getMonth() / 3) * 3;
+    return { startDate: toLocalIsoDate(new Date(today.getFullYear(), qStartMonth, 1)), endDate: todayIso };
+  }
+  if (preset === 'this_year') {
+    return { startDate: toLocalIsoDate(new Date(today.getFullYear(), 0, 1)), endDate: todayIso };
+  }
+
+  // Mặc định 7 ngày qua
+  const start7 = new Date(today);
+  start7.setDate(today.getDate() - 6);
+  return { startDate: toLocalIsoDate(start7), endDate: todayIso };
+};
+
 const formatBucket = (iso, groupBy) => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
@@ -75,67 +140,404 @@ const formatBucket = (iso, groupBy) => {
   return d.toISOString().slice(0, 10);
 };
 
-function computeMockStatistics({ groupBy = 'day' } = {}) {
+const shiftMockDateRange = (startDate, endDate) => {
+  const start = new Date(`${startDate}T00:00:00.000Z`);
+  const end = new Date(`${endDate}T00:00:00.000Z`);
+  const days = Math.max(1, Math.round((end - start) / 86400000) + 1);
+  const prevEnd = new Date(start.getTime() - 86400000);
+  const prevStart = new Date(prevEnd.getTime() - (days - 1) * 86400000);
+  return { from: prevStart.toISOString().slice(0, 10), to: prevEnd.toISOString().slice(0, 10) };
+};
+
+const calcGrowth = (curr, prev) => {
+  if (!prev || Number(prev) <= 0) return null;
+  return Number((((Number(curr) - Number(prev)) / Number(prev)) * 100).toFixed(1));
+};
+
+const inIsoRange = (isoDateTime, startDate, endDate) => {
+  if (!startDate && !endDate) return true;
+  const dStr = toLocalIsoDate(new Date(isoDateTime));
+  if (startDate && dStr < startDate) return false;
+  if (endDate && dStr > endDate) return false;
+  return true;
+};
+
+const DEFAULT_COMMISSION_RATE = 3;
+
+function getMockPaymentStatus(order, s) {
+  if (s.localApprovedRefunds[order.id]) return 'REFUNDED';
+  const p = s.payments.find((pay) => pay.orderId === order.id);
+  return p?.status || 'UNPAID';
+}
+
+function evaluateMockOrderCommission(order, s) {
+  const pay = s.payments.find((p) => p.orderId === order.id);
+  const paymentStatus = getMockPaymentStatus(order, s);
+  const sh = s.shops.find((x) => x.id === order.shopId);
+  const cust = s.customers.find((x) => x.id === order.customerId);
+  const itemsSum = (order.items || []).reduce(
+    (sum, it) => sum + Number(it.price || 0) * Number(it.quantity || 0),
+    0
+  );
+  const shippingFee = Math.max(0, Number(order.shippingFee || 0));
+  const totalAmount = Math.max(0, Number(order.totalAmount || 0));
+  const foodSubtotal =
+    Number(order.foodSubtotal || 0) > 0
+      ? Number(order.foodSubtotal)
+      : itemsSum > 0
+        ? itemsSum
+        : Math.max(0, totalAmount + Number(order.totalDiscountAmount || 0) - shippingFee);
+  const platformDiscountAmount = Math.max(0, Number(order.platformDiscountAmount || 0));
+  const storeDiscountAmount =
+    order.storeDiscountAmount !== undefined && order.storeDiscountAmount !== null
+      ? Math.max(0, Number(order.storeDiscountAmount))
+      : itemsSum > 0
+        ? Math.max(0, itemsSum + shippingFee - totalAmount - platformDiscountAmount)
+        : 0;
+  const rawCommissionable = Math.max(0, foodSubtotal - storeDiscountAmount);
+  const ref = s.refunds.find((r) => (pay ? r.paymentId === pay.id : r.orderId === order.id));
+  const refundedAmount =
+    paymentStatus === 'REFUNDED'
+      ? Number(s.localApprovedRefunds[order.id]?.amount ?? ref?.amount ?? totalAmount)
+      : 0;
+  const isEligible = order.status === 'COMPLETED' && paymentStatus === 'PAID' && refundedAmount === 0;
+  const commissionRate =
+    order.commissionRate !== undefined && order.commissionRate !== null
+      ? Number(order.commissionRate)
+      : DEFAULT_COMMISSION_RATE;
+  const commissionableRevenue = isEligible ? rawCommissionable : 0;
+  const platformCommission = isEligible
+    ? Math.round((commissionableRevenue * commissionRate) / 100)
+    : 0;
+  const storeNetEarnings = isEligible
+    ? Math.max(0, commissionableRevenue - platformCommission)
+    : 0;
+
+  return {
+    id: order.id,
+    createdAt: order.createdAt,
+    shopId: order.shopId,
+    shopName: sh?.name || '—',
+    customerName: cust?.fullName || order.receiverName || 'Khách lẻ',
+    foodSubtotal,
+    storeDiscountAmount,
+    platformDiscountAmount,
+    shippingFee,
+    totalAmount,
+    commissionableRevenue,
+    commissionRate,
+    platformCommission,
+    storeNetEarnings,
+    refundedAmount,
+    isEligible,
+    paymentMethod: pay?.method || null,
+    paymentStatus,
+    status: order.status,
+  };
+}
+
+function buildMockCommissionBundle(orders, s, groupBy = 'day') {
+  const seen = new Set();
+  const orderRows = [];
+  for (const o of orders) {
+    if (!o || seen.has(o.id)) continue;
+    seen.add(o.id);
+    orderRows.push(evaluateMockOrderCommission(o, s));
+  }
+  orderRows.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt) || b.id - a.id);
+
+  const overview = {
+    totalFoodRevenue: 0,
+    commissionableRevenue: 0,
+    platformCommission: 0,
+    storeNetEarnings: 0,
+    eligibleOrders: 0,
+    totalOrders: orderRows.length,
+    totalRefunded: 0,
+    refundCount: 0,
+    storeDiscountAmount: 0,
+    platformDiscountAmount: 0,
+    commissionRate: DEFAULT_COMMISSION_RATE,
+  };
+  const seriesMap = new Map();
+  const storeMap = new Map();
+
+  s.shops.forEach((sh) => {
+    const seller = s.sellers.find((se) => se.id === sh.sellerId);
+    const acc = seller ? s.accounts.find((a) => a.id === seller.accountId) : null;
+    storeMap.set(sh.id, {
+      shopId: sh.id,
+      name: sh.name,
+      sellerName: seller?.fullName || '—',
+      status: acc?.status === 'LOCKED' ? 'LOCKED' : sh.status,
+      totalOrders: 0,
+      completedOrders: 0,
+      eligibleOrders: 0,
+      foodRevenue: 0,
+      commissionableRevenue: 0,
+      commissionRate: DEFAULT_COMMISSION_RATE,
+      platformCommission: 0,
+      storeNetEarnings: 0,
+      totalRefunded: 0,
+    });
+  });
+
+  orderRows.forEach((r) => {
+    if (r.refundedAmount > 0) {
+      overview.totalRefunded += r.refundedAmount;
+      overview.refundCount += 1;
+    }
+    if (r.isEligible) {
+      overview.totalFoodRevenue += r.foodSubtotal;
+      overview.commissionableRevenue += r.commissionableRevenue;
+      overview.platformCommission += r.platformCommission;
+      overview.storeNetEarnings += r.storeNetEarnings;
+      overview.eligibleOrders += 1;
+      overview.storeDiscountAmount += r.storeDiscountAmount;
+      overview.platformDiscountAmount += r.platformDiscountAmount;
+    }
+    const key = formatBucket(r.createdAt, groupBy);
+    const pt = seriesMap.get(key) || {
+      period: key,
+      foodRevenue: 0,
+      commissionableRevenue: 0,
+      platformCommission: 0,
+      storeNetEarnings: 0,
+      revenue: 0,
+      orders: 0,
+      eligibleOrders: 0,
+    };
+    if (r.isEligible) {
+      pt.foodRevenue += r.foodSubtotal;
+      pt.commissionableRevenue += r.commissionableRevenue;
+      pt.platformCommission += r.platformCommission;
+      pt.storeNetEarnings += r.storeNetEarnings;
+      pt.revenue += r.commissionableRevenue;
+      pt.orders += 1;
+      pt.eligibleOrders += 1;
+    }
+    seriesMap.set(key, pt);
+
+    const st = storeMap.get(r.shopId);
+    if (st) {
+      st.totalOrders += 1;
+      if (r.status === 'COMPLETED') st.completedOrders += 1;
+      if (r.isEligible) {
+        st.eligibleOrders += 1;
+        st.foodRevenue += r.foodSubtotal;
+        st.commissionableRevenue += r.commissionableRevenue;
+        st.platformCommission += r.platformCommission;
+        st.storeNetEarnings += r.storeNetEarnings;
+      }
+      st.totalRefunded += r.refundedAmount;
+    }
+  });
+
+  return {
+    overview,
+    series: [...seriesMap.values()].sort((a, b) => a.period.localeCompare(b.period)),
+    stores: [...storeMap.values()].sort(
+      (a, b) => b.platformCommission - a.platformCommission || b.commissionableRevenue - a.commissionableRevenue
+    ),
+    orderRows,
+  };
+}
+
+function computeMockStatistics({ groupBy = 'day', startDate, endDate, from, to, search = '', sort = 'revenue_desc' } = {}) {
   const s = getMockAdminStore();
+  const resolved = resolveAdminDateRange('7days');
+  const rangeFrom = startDate || from || resolved.startDate;
+  const rangeTo = endDate || to || resolved.endDate;
+  const prevRange = shiftMockDateRange(rangeFrom, rangeTo);
+
   const customers = s.accounts.filter((a) => a.role === 'CUSTOMER').length;
   const sellers = s.accounts.filter((a) => a.role === 'SELLER').length;
   const admins = s.accounts.filter((a) => a.role === 'ADMIN').length;
+  const activeAcc = s.accounts.filter((a) => a.status === 'ACTIVE').length;
+  const lockedAcc = s.accounts.filter((a) => a.status === 'LOCKED').length;
+
+  const newAccInPeriod = s.accounts.filter((a) => inIsoRange(a.createdAt, rangeFrom, rangeTo));
+  const prevAccInPeriod = s.accounts.filter((a) => inIsoRange(a.createdAt, prevRange.from, prevRange.to));
+
+  const newCustomersInPeriod = newAccInPeriod.filter((a) => a.role === 'CUSTOMER').length;
+  const newSellersInPeriod = newAccInPeriod.filter((a) => a.role === 'SELLER').length;
+  const prevCustomersInPeriod = prevAccInPeriod.filter((a) => a.role === 'CUSTOMER').length;
+
+  const byRole = ['CUSTOMER', 'SELLER', 'ADMIN'].map((role) => {
+    const roleAcc = s.accounts.filter((a) => a.role === role);
+    return {
+      role,
+      total: roleAcc.length,
+      newInPeriod: newAccInPeriod.filter((a) => a.role === role).length,
+      active: roleAcc.filter((a) => a.status === 'ACTIVE').length,
+      locked: roleAcc.filter((a) => a.status === 'LOCKED').length,
+    };
+  });
 
   const shopCounts = s.shops.reduce((acc, sh) => {
     acc[sh.status] = (acc[sh.status] || 0) + 1;
     return acc;
   }, {});
+  const lockedShops = s.shops.filter((sh) => {
+    const seller = s.sellers.find((se) => se.id === sh.sellerId);
+    const acc = seller ? s.accounts.find((a) => a.id === seller.accountId) : null;
+    return acc?.status === 'LOCKED';
+  }).length;
+  const newShopsInPeriod = s.shops.filter((sh) => inIsoRange(sh.createdAt, rangeFrom, rangeTo));
+  const prevShopsInPeriod = s.shops.filter((sh) => inIsoRange(sh.createdAt, prevRange.from, prevRange.to));
+
+  const periodOrders = s.orders.filter((o) => inIsoRange(o.createdAt, rangeFrom, rangeTo));
+  const prevPeriodOrders = s.orders.filter((o) => inIsoRange(o.createdAt, prevRange.from, prevRange.to));
 
   const byStatus = {};
-  s.orders.forEach((o) => {
+  periodOrders.forEach((o) => {
     byStatus[o.status] = (byStatus[o.status] || 0) + 1;
   });
 
-  // Doanh thu: tính trên các đơn đã thu tiền (PAID) hoặc COMPLETED+PAID (khớp báo cáo hệ thống)
-  const paidOrders = s.orders.filter((o) => {
-    const p = s.payments.find((pay) => pay.orderId === o.id);
-    return p?.status === 'PAID' && !s.localApprovedRefunds[o.id];
-  });
+  const completedCount = byStatus.COMPLETED || 0;
+  const cancelledCount = byStatus.CANCELLED || 0;
+  const rejectedCount = byStatus.REJECTED || 0;
+  const processingCount =
+    (byStatus.PENDING || 0) +
+    (byStatus.CONFIRMED || 0) +
+    (byStatus.PREPARING || 0) +
+    (byStatus.DELIVERING || 0);
 
-  const completedPaidOrders = paidOrders.filter((o) => o.status === 'COMPLETED');
-  const revenueOrders = completedPaidOrders.length > 0 ? completedPaidOrders : paidOrders;
-  const totalRevenue = paidOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+  const summarizeRevenue = (list) => {
+    const completedPaid = list.filter(
+      (o) => o.status === 'COMPLETED' && getMockPaymentStatus(o, s) === 'PAID'
+    );
+    const paidValid = list.filter(
+      (o) => o.status !== 'CANCELLED' && o.status !== 'REJECTED' && getMockPaymentStatus(o, s) === 'PAID'
+    );
+    const netRevenue = completedPaid.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+    const paidRevenue = paidValid.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+    const refundedOrders = list.filter((o) => getMockPaymentStatus(o, s) === 'REFUNDED');
+    const totalRefunded = refundedOrders.reduce((sum, o) => {
+      const ref = s.refunds.find((r) => {
+        const p = s.payments.find((pay) => pay.id === r.paymentId);
+        return p?.orderId === o.id;
+      });
+      return sum + Number(s.localApprovedRefunds[o.id]?.amount ?? ref?.amount ?? o.totalAmount ?? 0);
+    }, 0);
+    return {
+      netRevenue,
+      paidRevenue,
+      totalRefunded,
+      refundCount: refundedOrders.length,
+      grossRevenue: netRevenue + totalRefunded,
+      completedOrders: completedPaid.length,
+    };
+  };
 
-  const seriesMap = new Map();
-  // Đưa toàn bộ đơn vào chuỗi thống kê theo kỳ (doanh thu cộng phần đã thanh toán, đơn đếm tổng đơn không hủy)
-  s.orders.forEach((o) => {
-    const key = formatBucket(o.createdAt, groupBy);
-    const cur = seriesMap.get(key) || { period: key, revenue: 0, orders: 0 };
-    const p = s.payments.find((pay) => pay.orderId === o.id);
-    if (o.status !== 'CANCELLED' && o.status !== 'REJECTED') {
-      cur.orders += 1;
+  const currRev = summarizeRevenue(periodOrders);
+  const prevRev = summarizeRevenue(prevPeriodOrders);
+
+  const currCommission = buildMockCommissionBundle(periodOrders, s, groupBy);
+  const prevCommission = buildMockCommissionBundle(prevPeriodOrders, s, groupBy);
+  const series = currCommission.series;
+
+  const dailyMap = new Map();
+  periodOrders.forEach((o) => {
+    const day = toLocalIsoDate(new Date(o.createdAt));
+    const cur = dailyMap.get(day) || {
+      period: day,
+      totalOrders: 0,
+      completedOrders: 0,
+      cancelledOrders: 0,
+      grossRevenue: 0,
+      refundedAmount: 0,
+      netRevenue: 0,
+    };
+    cur.totalOrders += 1;
+    if (o.status === 'COMPLETED') cur.completedOrders += 1;
+    if (o.status === 'CANCELLED' || o.status === 'REJECTED') cur.cancelledOrders += 1;
+    const pStatus = getMockPaymentStatus(o, s);
+    if (o.status === 'COMPLETED' && pStatus === 'PAID') {
+      cur.netRevenue += Number(o.totalAmount || 0);
     }
-    if (p?.status === 'PAID' && !s.localApprovedRefunds[o.id]) {
-      cur.revenue += Number(o.totalAmount || 0);
+    if (pStatus === 'REFUNDED') {
+      cur.refundedAmount += Number(o.totalAmount || 0);
     }
-    seriesMap.set(key, cur);
+    cur.grossRevenue = cur.netRevenue + cur.refundedAmount;
+    dailyMap.set(day, cur);
+  });
+  const dailyBreakdown = [...dailyMap.values()].sort((a, b) => a.period.localeCompare(b.period));
+
+  const txItems = periodOrders
+    .map((o) => {
+      const p = s.payments.find((pay) => pay.orderId === o.id);
+      if (!p) return null;
+      const c = s.customers.find((x) => x.id === o.customerId);
+      const sh = s.shops.find((x) => x.id === o.shopId);
+      const status = s.localApprovedRefunds[o.id] ? 'REFUNDED' : p.status;
+      return {
+        id: p.id,
+        transactionCode: p.transactionId || `GD-${p.id}`,
+        orderId: o.id,
+        customerName: c?.fullName || o.receiverName || 'Khách lẻ',
+        shopName: sh?.name || '—',
+        method: p.method,
+        amount: Number(p.amount ?? o.totalAmount ?? 0),
+        status,
+        createdAt: p.paidAt || o.createdAt,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+  const methodMap = new Map();
+  txItems.forEach((tx) => {
+    const cur = methodMap.get(tx.method) || {
+      method: tx.method,
+      count: 0,
+      amount: 0,
+      paidAmount: 0,
+      paidCount: 0,
+    };
+    cur.count += 1;
+    cur.amount += tx.amount;
+    if (tx.status === 'PAID') {
+      cur.paidCount += 1;
+      cur.paidAmount += tx.amount;
+    }
+    methodMap.set(tx.method, cur);
   });
 
-  const series = [...seriesMap.values()].sort((a, b) => a.period.localeCompare(b.period));
+  const qSearch = String(search || '').trim().toLowerCase();
+  const topShopsAll = s.shops
+    .map((sh) => {
+      const seller = s.sellers.find((se) => se.id === sh.sellerId);
+      const acc = seller ? s.accounts.find((a) => a.id === seller.accountId) : null;
+      const shOrders = periodOrders.filter((o) => o.shopId === sh.id);
+      const completed = shOrders.filter((o) => o.status === 'COMPLETED');
+      const rev = completed
+        .filter((o) => getMockPaymentStatus(o, s) === 'PAID')
+        .reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+      return {
+        shopId: sh.id,
+        name: sh.name,
+        sellerName: seller?.fullName || '—',
+        totalOrders: shOrders.length,
+        completedOrders: completed.length,
+        orders: completed.length,
+        revenue: rev,
+        averageRating: sh.id === 1 ? 4.8 : sh.id === 2 ? 4.9 : null,
+        reviewCount: sh.id <= 2 ? 12 : 0,
+        status: acc?.status === 'LOCKED' ? 'LOCKED' : sh.status,
+      };
+    })
+    .filter((st) => !qSearch || st.name.toLowerCase().includes(qSearch) || st.sellerName.toLowerCase().includes(qSearch));
 
-  const shopMap = new Map();
-  s.shops
-    .filter((sh) => sh.status === 'OPEN')
-    .forEach((sh) => shopMap.set(sh.id, { shopId: sh.id, name: sh.name, revenue: 0, orders: 0 }));
-
-  s.orders.forEach((o) => {
-    const entry = shopMap.get(o.shopId);
-    if (!entry) return;
-    const p = s.payments.find((pay) => pay.orderId === o.id);
-    if (o.status !== 'CANCELLED' && o.status !== 'REJECTED') entry.orders += 1;
-    if (p?.status === 'PAID' && !s.localApprovedRefunds[o.id]) entry.revenue += Number(o.totalAmount || 0);
+  topShopsAll.sort((a, b) => {
+    if (sort === 'revenue_asc') return a.revenue - b.revenue;
+    if (sort === 'orders_desc') return b.totalOrders - a.totalOrders || b.revenue - a.revenue;
+    return b.revenue - a.revenue || b.completedOrders - a.completedOrders;
   });
 
-  const topShops = [...shopMap.values()].sort((a, b) => b.revenue - a.revenue || b.orders - a.orders).slice(0, 5);
-
-  const recentOrders = [...s.orders]
+  const recentOrders = [...periodOrders]
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-    .slice(0, 6)
+    .slice(0, 8)
     .map((o) => {
       const c = s.customers.find((x) => x.id === o.customerId);
       const sh = s.shops.find((x) => x.id === o.shopId);
@@ -145,41 +547,110 @@ function computeMockStatistics({ groupBy = 'day' } = {}) {
         status: o.status,
         totalAmount: o.totalAmount,
         createdAt: o.createdAt,
+        customerName: c?.fullName || o.receiverName || 'Khách lẻ',
         receiverName: c?.fullName || o.receiverName,
         shop: sh ? { id: sh.id, name: sh.name } : null,
         paymentMethod: p?.method || null,
-        paymentStatus: p?.status || 'UNPAID',
+        paymentStatus: getMockPaymentStatus(o, s),
       };
     });
 
-  const totalRefunded = s.refunds.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+  const revGrowth = calcGrowth(currRev.netRevenue, prevRev.netRevenue);
+  const ordGrowth = calcGrowth(periodOrders.length, prevPeriodOrders.length);
+  const shopGrowth = calcGrowth(newShopsInPeriod.length, prevShopsInPeriod.length);
+  const custGrowth = calcGrowth(newCustomersInPeriod, prevCustomersInPeriod);
 
   return {
     success: true,
     data: {
-      users: { customers, sellers, admins },
+      users: {
+        total: s.accounts.length,
+        customers,
+        sellers,
+        admins,
+        active: activeAcc,
+        locked: lockedAcc,
+        newInPeriod: newAccInPeriod.length,
+        newCustomersInPeriod,
+        newSellersInPeriod,
+        previousNewCustomersInPeriod: prevCustomersInPeriod,
+        customerGrowthPercent: custGrowth,
+        byRole,
+      },
       shops: {
         total: s.shops.length,
         open: shopCounts.OPEN || 0,
         closed: shopCounts.CLOSED || 0,
         pendingApproval: shopCounts.PENDING_APPROVAL || 0,
         rejected: shopCounts.REJECTED || 0,
+        locked: lockedShops,
+        newInPeriod: newShopsInPeriod.length,
+        approvedInPeriod: newShopsInPeriod.filter((sh) => sh.status === 'OPEN' || sh.status === 'CLOSED').length,
+        previousNewInPeriod: prevShopsInPeriod.length,
+        growthPercent: shopGrowth,
       },
-      orders: { total: s.orders.length, byStatus },
+      orders: {
+        total: periodOrders.length,
+        completed: completedCount,
+        processing: processingCount,
+        cancelled: cancelledCount,
+        rejected: rejectedCount,
+        byStatus,
+        previousTotal: prevPeriodOrders.length,
+        growthPercent: ordGrowth,
+      },
       revenue: {
-        totalRevenue,
-        completedOrders: revenueOrders.length,
-        totalRefunded,
-        refundCount: s.refunds.length,
+        ...currRev,
+        totalRevenue: currRev.grossRevenue,
+        previousNetRevenue: prevRev.netRevenue,
+        growthPercent: revGrowth,
+      },
+      commission: {
+        ...currCommission.overview,
+        previousPlatformCommission: prevCommission.overview.platformCommission,
+        previousCommissionableRevenue: prevCommission.overview.commissionableRevenue,
+        commissionGrowthPercent: calcGrowth(
+          currCommission.overview.platformCommission,
+          prevCommission.overview.platformCommission
+        ),
+      },
+      commissionSeries: currCommission.series,
+      storeCommissions: currCommission.stores,
+      orderCommissions: currCommission.orderRows,
+      payments: {
+        total: txItems.length,
+        paid: txItems.filter((t) => t.status === 'PAID').length,
+        failed: txItems.filter((t) => t.status === 'FAILED').length,
+        pending: txItems.filter((t) => t.status === 'UNPAID').length,
+        refunded: txItems.filter((t) => t.status === 'REFUNDED').length,
+        totalRefunded: currRev.totalRefunded,
+        byMethod: [...methodMap.values()],
+      },
+      growth: {
+        revenue: revGrowth,
+        orders: ordGrowth,
+        shops: shopGrowth,
+        customers: custGrowth,
+        previousRange: prevRange,
       },
       groupBy,
+      range: { from: rangeFrom, to: rangeTo },
+      previousRange: prevRange,
       rangeSummary: {
         totalRevenue: series.reduce((a, b) => a + b.revenue, 0),
         totalOrders: series.reduce((a, b) => a + b.orders, 0),
       },
+      previousSeriesSummary: {
+        totalRevenue: prevRev.netRevenue,
+        totalOrders: prevRev.completedOrders,
+      },
       series,
-      topShops,
+      dailyBreakdown,
+      topShops: topShopsAll.slice(0, 10),
       recentOrders,
+      recentOrdersPagination: { page: 1, limit: 8, total: periodOrders.length, totalPages: Math.max(1, Math.ceil(periodOrders.length / 8)) },
+      recentTransactions: txItems.slice(0, 8),
+      recentTransactionsPagination: { page: 1, limit: 8, total: txItems.length, totalPages: Math.max(1, Math.ceil(txItems.length / 8)) },
     },
   };
 }
@@ -231,25 +702,307 @@ function buildMockAccounts() {
   });
 }
 
+const parseDispositionFilename = (disposition, fallback) => {
+  if (!disposition) return fallback;
+  const utfMatch = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utfMatch?.[1]) {
+    try {
+      return decodeURIComponent(utfMatch[1].replace(/["']/g, '').trim());
+    } catch {
+      return utfMatch[1].replace(/["']/g, '').trim();
+    }
+  }
+  const simpleMatch = disposition.match(/filename="?([^";]+)"?/i);
+  return simpleMatch?.[1]?.trim() || fallback;
+};
+
+const parseBlobJsonError = async (error) => {
+  const data = error?.response?.data;
+  if (!data) return null;
+  if (typeof Blob !== 'undefined' && data instanceof Blob) {
+    try {
+      return JSON.parse(await data.text());
+    } catch {
+      return null;
+    }
+  }
+  return typeof data === 'object' ? data : null;
+};
+
 export const adminApi = {
   async getSystemStatistics(params = { groupBy: 'day' }) {
     return withFallback(
       async () => {
-        const [statRes, recentRes] = await Promise.all([
-          axiosClient.get('/admin/statistics', { params }),
-          axiosClient.get('/admin/orders', { params: { page: 1, limit: 6 } }).catch(() => null),
-        ]);
-        const data = statRes?.data || {};
-        return {
-          success: true,
-          data: {
-            ...data,
-            recentOrders: recentRes?.data?.items || [],
-          },
-        };
+        const res = await axiosClient.get('/admin/statistics', { params });
+        return { success: true, data: res?.data || {} };
       },
       () => computeMockStatistics(params)
     );
+  },
+
+  async getAdminTopStores(params = {}) {
+    return withFallback(
+      async () => axiosClient.get('/admin/statistics/top-stores', { params }),
+      () => {
+        const mock = computeMockStatistics(params);
+        return { success: true, data: { range: mock.data.range, items: mock.data.topShops } };
+      }
+    );
+  },
+
+  async getAdminCommission(params = {}) {
+    return withFallback(
+      async () => axiosClient.get('/admin/statistics/commission', { params }),
+      () => {
+        const mock = computeMockStatistics(params);
+        return {
+          success: true,
+          data: {
+            commissionRate: DEFAULT_COMMISSION_RATE,
+            groupBy: mock.data.groupBy,
+            range: mock.data.range,
+            overview: mock.data.commission,
+            series: mock.data.commissionSeries,
+            dailyBreakdown: mock.data.dailyBreakdown,
+          },
+        };
+      }
+    );
+  },
+
+  async getAdminStoreCommissions(params = {}) {
+    return withFallback(
+      async () => axiosClient.get('/admin/statistics/commission/stores', { params }),
+      () => {
+        const mock = computeMockStatistics(params);
+        const { search = '', sort = 'commission_desc', page = 1, limit = 10 } = params;
+        const q = String(search || '').trim().toLowerCase();
+        let list = [...(mock.data.storeCommissions || [])];
+        if (q) {
+          list = list.filter(
+            (st) => st.name.toLowerCase().includes(q) || (st.sellerName || '').toLowerCase().includes(q)
+          );
+        }
+        list.sort((a, b) => {
+          if (sort === 'commission_asc') return a.platformCommission - b.platformCommission;
+          if (sort === 'revenue_desc') return b.commissionableRevenue - a.commissionableRevenue;
+          if (sort === 'revenue_asc') return a.commissionableRevenue - b.commissionableRevenue;
+          return b.platformCommission - a.platformCommission || b.commissionableRevenue - a.commissionableRevenue;
+        });
+        const total = list.length;
+        const totalPages = Math.max(1, Math.ceil(total / limit));
+        const safePage = Math.min(page, totalPages);
+        const startIdx = (safePage - 1) * limit;
+        return {
+          success: true,
+          data: {
+            range: mock.data.range,
+            commissionRate: DEFAULT_COMMISSION_RATE,
+            summary: mock.data.commission,
+            items: list.slice(startIdx, startIdx + limit),
+            pagination: { page: safePage, limit, total, totalPages },
+          },
+        };
+      }
+    );
+  },
+
+  async getAdminOrderCommissions(params = {}) {
+    return withFallback(
+      async () => axiosClient.get('/admin/statistics/commission/orders', { params }),
+      () => {
+        const mock = computeMockStatistics(params);
+        const {
+          shopId = '',
+          orderId = '',
+          status = '',
+          search = '',
+          onlyEligible = false,
+          page = 1,
+          limit = 10,
+        } = params;
+        const q = String(search || '').trim().replace(/^#/, '').toLowerCase();
+        let list = [...(mock.data.orderCommissions || [])];
+        if (shopId) list = list.filter((o) => Number(o.shopId) === Number(shopId));
+        if (orderId) list = list.filter((o) => Number(o.id) === Number(orderId));
+        if (status) list = list.filter((o) => o.status === status);
+        if (onlyEligible) list = list.filter((o) => o.isEligible);
+        if (q) {
+          list = list.filter(
+            (o) =>
+              String(o.id).includes(q) ||
+              (o.shopName || '').toLowerCase().includes(q) ||
+              (o.customerName || '').toLowerCase().includes(q)
+          );
+        }
+        const total = list.length;
+        const totalPages = Math.max(1, Math.ceil(total / limit));
+        const safePage = Math.min(page, totalPages);
+        const startIdx = (safePage - 1) * limit;
+        return {
+          success: true,
+          data: {
+            range: mock.data.range,
+            commissionRate: DEFAULT_COMMISSION_RATE,
+            summary: mock.data.commission,
+            items: list.slice(startIdx, startIdx + limit),
+            pagination: { page: safePage, limit, total, totalPages },
+          },
+        };
+      }
+    );
+  },
+
+  async getAdminRecentOrders(params = {}) {
+    return withFallback(
+      async () => axiosClient.get('/admin/statistics/recent-orders', { params }),
+      () => {
+        const s = getMockAdminStore();
+        const { startDate, endDate, status = '', search = '', page = 1, limit = 8 } = params;
+        const q = String(search || '').trim().toLowerCase().replace(/^#/, '');
+        const rows = s.orders
+          .filter((o) => inIsoRange(o.createdAt, startDate, endDate))
+          .filter((o) => (status ? o.status === status : true))
+          .map((o) => {
+            const c = s.customers.find((x) => x.id === o.customerId);
+            const sh = s.shops.find((x) => x.id === o.shopId);
+            const p = s.payments.find((x) => x.orderId === o.id);
+            return {
+              id: o.id,
+              status: o.status,
+              totalAmount: o.totalAmount,
+              createdAt: o.createdAt,
+              customerName: c?.fullName || o.receiverName || 'Khách lẻ',
+              receiverName: c?.fullName || o.receiverName,
+              shop: sh ? { id: sh.id, name: sh.name } : null,
+              paymentMethod: p?.method || null,
+              paymentStatus: getMockPaymentStatus(o, s),
+            };
+          })
+          .filter(
+            (o) =>
+              !q ||
+              String(o.id).includes(q) ||
+              o.customerName.toLowerCase().includes(q) ||
+              (o.shop?.name || '').toLowerCase().includes(q)
+          )
+          .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+        const total = rows.length;
+        const startIdx = (page - 1) * limit;
+        return {
+          success: true,
+          data: {
+            items: rows.slice(startIdx, startIdx + limit),
+            pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+          },
+        };
+      }
+    );
+  },
+
+  async getAdminPayments(params = {}) {
+    return withFallback(
+      async () => axiosClient.get('/admin/statistics/payments', { params }),
+      () => {
+        const s = getMockAdminStore();
+        const { startDate, endDate, status = '', page = 1, limit = 8 } = params;
+        const mock = computeMockStatistics({ startDate, endDate });
+        const allTx = s.orders
+          .filter((o) => inIsoRange(o.createdAt, startDate, endDate))
+          .map((o) => {
+            const p = s.payments.find((pay) => pay.orderId === o.id);
+            if (!p) return null;
+            const c = s.customers.find((x) => x.id === o.customerId);
+            const st = getMockPaymentStatus(o, s);
+            return {
+              id: p.id,
+              transactionCode: p.transactionId || `GD-${p.id}`,
+              orderId: o.id,
+              customerName: c?.fullName || o.receiverName || 'Khách lẻ',
+              method: p.method,
+              amount: Number(p.amount ?? o.totalAmount ?? 0),
+              status: st,
+              createdAt: p.paidAt || o.createdAt,
+            };
+          })
+          .filter(Boolean)
+          .filter((t) => (status ? t.status === status : true))
+          .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+        const total = allTx.length;
+        const startIdx = (page - 1) * limit;
+        return {
+          success: true,
+          data: {
+            ...mock.data.payments,
+            items: allTx.slice(startIdx, startIdx + limit),
+            pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+          },
+        };
+      }
+    );
+  },
+
+  async exportSystemStatisticsExcel({ startDate, endDate, preset } = {}) {
+    const baseURL = axiosClient.defaults.baseURL || 'http://localhost:5001/api/v1';
+    let token = null;
+    try {
+      token = localStorage.getItem('accessToken');
+    } catch {
+      token = null;
+    }
+
+    try {
+      const response = await axios.get(`${baseURL}/admin/statistics/export`, {
+        params: {
+          ...(startDate ? { startDate } : {}),
+          ...(endDate ? { endDate } : {}),
+          ...(preset ? { preset } : {}),
+        },
+        responseType: 'blob',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+
+      const disposition =
+        response?.headers?.['content-disposition'] ||
+        response?.headers?.['Content-Disposition'];
+      const fallbackDate = endDate || startDate || toLocalIsoDate(new Date());
+      const fileName = parseDispositionFilename(
+        disposition,
+        `BaoCaoThongKeHeThong_FoodOrderVN_${fallbackDate}.xlsx`
+      );
+      return { blob: response.data, fileName };
+    } catch (error) {
+      if (error?.response?.status === 401) {
+        try {
+          localStorage.removeItem('accessToken');
+          localStorage.removeItem('currentUser');
+        } catch {}
+        if (window.location.pathname !== '/login') {
+          window.location.href = '/login';
+        }
+      }
+
+      const payload = await parseBlobJsonError(error);
+      if (payload) {
+        throw createMockHttpError(
+          error.response?.status || 400,
+          payload.message || 'Không thể xuất báo cáo Excel.',
+          payload.errorCode || 'EXPORT_ERROR'
+        );
+      }
+
+      if (!error?.response) {
+        throw createMockHttpError(
+          503,
+          'Không thể kết nối máy chủ để xuất báo cáo Excel. Vui lòng kiểm tra backend và thử lại.',
+          'BACKEND_UNREACHABLE'
+        );
+      }
+
+      throw error;
+    }
   },
 
   async getSellerApplications() {

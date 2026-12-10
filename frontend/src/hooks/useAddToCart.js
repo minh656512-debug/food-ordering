@@ -24,6 +24,7 @@ export function useAddToCart() {
     triggerChibiFlyToCart(eventOrEl, dish);
     try {
       const res = await menuApi.addToCart({ dishId: dish.id, quantity: 1 });
+      window.dispatchEvent(new Event('cart-updated'));
       toast.success(res.message || 'Đã thêm vào giỏ hàng');
     } catch (err) {
       toast.error(err?.message || 'Không thể thêm vào giỏ hàng');

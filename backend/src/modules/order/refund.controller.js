@@ -13,3 +13,11 @@ export const reject = asyncHandler(async (req, res) => {
     );
     res.json(ok(data, "Đã từ chối đơn hàng"));
 });
+
+export const adminRefund = asyncHandler(async (req, res) => {
+    const data = await refundService.adminRefundOrder(
+        parseId(req.params.id, "Mã đơn hàng"),
+        req.body?.reason
+    );
+    res.json(ok(data, "Đã hoàn tiền đơn hàng và hoàn lại chi phí voucher"));
+});

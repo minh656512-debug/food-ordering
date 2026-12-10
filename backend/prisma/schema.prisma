@@ -41,9 +41,12 @@ model Customer {
   accountId     Int     @unique(map: "uq_khach_hang_tai_khoan") @map("TAI_KHOANMaTaiKhoan")
 
   account Account  @relation(fields: [accountId], references: [id])
-  cart    Cart?
-  orders  Order[]
-  reviews Review[]
+  cart          Cart?
+  orders        Order[]
+  reviews        Review[]
+  userVouchers   UserVoucher[]
+  voucherUsages  VoucherUsage[]
+  favoriteDishes FavoriteDish[]
 
   @@map("KHACH_HANG")
 }
@@ -73,9 +76,12 @@ model Shop {
   createdAt    DateTime @default(now()) @map("NgayTao")
   sellerId     Int      @map("NGUOI_BANMaNguoiBan")
 
-  seller Seller  @relation(fields: [sellerId], references: [id])
-  dishes Dish[]
-  orders Order[]
+  seller        Seller                @relation(fields: [sellerId], references: [id])
+  dishes        Dish[]
+  orders        Order[]
+  promotions    Promotion[]
+  voucherUsages VoucherUsage[]
+  costAllocations OrderCostAllocation[]
 
   @@index([sellerId], map: "fk_cua_hang_nguoi_ban")
   @@index([name], map: "idx_cua_hang_ten")
@@ -111,7 +117,9 @@ model Dish {
   shop       Shop        @relation(fields: [shopId], references: [id])
   cartItems  CartItem[]
   orderItems OrderItem[]
-  reviews    Review[]
+  reviews     Review[]
+  promotions  Promotion[]
+  favoritedBy FavoriteDish[]
 
   @@index([categoryId], map: "fk_mon_an_danh_muc")
   @@index([shopId], map: "fk_mon_an_cua_hang")
@@ -170,24 +178,34 @@ model Review {
 // ---------------------------------------------------------------------
 
 model Order {
-  id            Int      @id @default(autoincrement()) @map("MaDonHang")
-  createdAt     DateTime @default(now()) @map("NgayDat")
-  updatedAt     DateTime @default(now()) @updatedAt @map("NgayCapNhat")
-  totalAmount   Decimal  @map("TongTien") @db.Decimal(19, 0)
-  status        String   @default("PENDING") @map("TrangThai") @db.VarChar(30)
-  receiverName  String   @map("TenNguoiNhan") @db.VarChar(100)
-  receiverPhone String   @map("SoDienThoaiNhan") @db.VarChar(15)
-  deliveryAddr  String   @map("DiaChiGiao") @db.VarChar(255)
-  note          String?  @map("GhiChu") @db.VarChar(500)
-  reason        String?  @map("LyDo") @db.VarChar(255)
-  customerId    Int      @map("KHACH_HANGMaKhachHang")
-  shopId        Int      @map("CUA_HANGMaCuaHang")
+  id                     Int      @id @default(autoincrement()) @map("MaDonHang")
+  createdAt              DateTime @default(now()) @map("NgayDat")
+  updatedAt              DateTime @default(now()) @updatedAt @map("NgayCapNhat")
+  foodSubtotal           Decimal  @default(0) @map("TamTinhMonAn") @db.Decimal(19, 0)
+  shippingFee            Decimal  @default(0) @map("PhiGiaoHang") @db.Decimal(19, 0)
+  platformDiscountAmount Decimal  @default(0) @map("GiamGiaSan") @db.Decimal(19, 0)
+  storeDiscountAmount    Decimal  @default(0) @map("GiamGiaCuaHang") @db.Decimal(19, 0)
+  totalDiscountAmount    Decimal  @default(0) @map("TongGiamGia") @db.Decimal(19, 0)
+  serviceFee             Decimal  @default(0) @map("PhiDichVu") @db.Decimal(19, 0)
+  commissionRate         Decimal  @default(3.00) @map("TyLeHoaHong") @db.Decimal(5, 2)
+  storeNetRevenue        Decimal  @default(0) @map("ThucNhanCuaHang") @db.Decimal(19, 0)
+  totalAmount            Decimal  @map("TongTien") @db.Decimal(19, 0)
+  status                 String   @default("PENDING") @map("TrangThai") @db.VarChar(30)
+  receiverName           String   @map("TenNguoiNhan") @db.VarChar(100)
+  receiverPhone          String   @map("SoDienThoaiNhan") @db.VarChar(15)
+  deliveryAddr           String   @map("DiaChiGiao") @db.VarChar(255)
+  note                   String?  @map("GhiChu") @db.VarChar(500)
+  reason                 String?  @map("LyDo") @db.VarChar(255)
+  customerId             Int      @map("KHACH_HANGMaKhachHang")
+  shopId                 Int      @map("CUA_HANGMaCuaHang")
 
-  customer Customer    @relation(fields: [customerId], references: [id])
-  shop     Shop        @relation(fields: [shopId], references: [id])
-  items    OrderItem[]
-  payments Payment[]
-  reviews  Review[]
+  customer        Customer              @relation(fields: [customerId], references: [id])
+  shop            Shop                  @relation(fields: [shopId], references: [id])
+  items           OrderItem[]
+  payments        Payment[]
+  reviews         Review[]
+  voucherUsages   VoucherUsage[]
+  costAllocations OrderCostAllocation[]
 
   @@index([status], map: "idx_don_hang_trang_thai")
   @@index([shopId, status, createdAt], map: "idx_don_hang_cua_hang_ngay")
@@ -243,4 +261,161 @@ model Refund {
   payment Payment @relation(fields: [paymentId], references: [id])
 
   @@map("HOAN_TIEN")
+}
+
+// ---------------------------------------------------------------------
+// module promotion (Khuyến mãi & Voucher)
+// ---------------------------------------------------------------------
+
+model Promotion {
+  id                    Int      @id @default(autoincrement()) @map("MaKhuyenMai")
+  name                  String   @map("TenChuongTrinh") @db.VarChar(150)
+  description           String?  @map("MoTa") @db.Text
+  promotionType         String   @default("PERCENTAGE") @map("LoaiKhuyenMai") @db.VarChar(30)
+  discountMode          String   @default("PERCENT") @map("HinhThucGiam") @db.VarChar(20)
+  discountValue         Decimal  @map("GiaTriGiam") @db.Decimal(19, 0)
+  maxDiscount           Decimal? @map("GiamToiDa") @db.Decimal(19, 0)
+  minOrderValue         Decimal  @default(0) @map("DonToiThieu") @db.Decimal(19, 0)
+  startDate             DateTime @map("NgayBatDau")
+  endDate               DateTime @map("NgayKetThuc")
+  usageLimit            Int?     @map("GioiHanLuot")
+  usedCount             Int      @default(0) @map("SoLuotDaDung")
+  status                String   @default("ACTIVE") @map("TrangThai") @db.VarChar(30)
+  shopId                Int?     @map("CUA_HANGMaCuaHang")
+  dishId                Int?     @map("MON_ANMaMonAn")
+  terms                 String?  @map("DieuKienApDung") @db.VarChar(500)
+  fundingSource         String   @default("PLATFORM") @map("NguonTaiTro") @db.VarChar(20)
+  createdBy             Int?     @map("NguoiTaoId")
+  creatorRole           String   @default("ADMIN") @map("VaiTroNguoiTao") @db.VarChar(20)
+  applicableScope       String   @default("ALL_PLATFORM") @map("PhamViApDung") @db.VarChar(30)
+  applicableShopIds     String?  @map("DanhSachCuaHang") @db.Text
+  applicableCategoryIds String?  @map("DanhSachDanhMuc") @db.Text
+  applicableDishIds     String?  @map("DanhSachMonAn") @db.Text
+  bannerImage           String?  @map("HinhAnhBanner") @db.VarChar(500)
+  createdAt             DateTime @default(now()) @map("NgayTao")
+  updatedAt             DateTime @default(now()) @updatedAt @map("NgayCapNhat")
+
+  shop     Shop?     @relation(fields: [shopId], references: [id])
+  dish     Dish?     @relation(fields: [dishId], references: [id])
+  vouchers Voucher[]
+
+  @@index([status], map: "idx_khuyen_mai_trang_thai")
+  @@index([promotionType], map: "idx_khuyen_mai_loai")
+  @@index([startDate, endDate], map: "idx_khuyen_mai_thoi_gian")
+  @@index([shopId], map: "fk_khuyen_mai_cua_hang")
+  @@index([dishId], map: "fk_khuyen_mai_mon_an")
+  @@index([fundingSource], map: "idx_khuyen_mai_nguon_tai_tro")
+  @@index([fundingSource, shopId], map: "idx_khuyen_mai_nguon_cua_hang")
+  @@map("KHUYEN_MAI")
+}
+
+model Voucher {
+  id           Int      @id @default(autoincrement()) @map("MaVoucherId")
+  promotionId  Int      @map("KHUYEN_MAIMaKhuyenMai")
+  code         String   @unique(map: "uq_ma_giam_gia_code") @map("MaCode") @db.VarChar(50)
+  usageLimit   Int?     @map("GioiHanLuot")
+  usedCount    Int      @default(0) @map("SoLuotDaDung")
+  perUserLimit Int      @default(1) @map("GioiHanMoiKhach")
+  status       String   @default("ACTIVE") @map("TrangThai") @db.VarChar(30)
+  createdAt    DateTime @default(now()) @map("NgayTao")
+
+  promotion    Promotion     @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  userVouchers UserVoucher[]
+  usages       VoucherUsage[]
+
+  @@index([promotionId], map: "fk_voucher_khuyen_mai")
+  @@index([status], map: "idx_voucher_trang_thai")
+  @@map("MA_GIAM_GIA")
+}
+
+model UserVoucher {
+  id         Int       @id @default(autoincrement()) @map("MaVoucherKhachHang")
+  customerId Int       @map("KHACH_HANGMaKhachHang")
+  voucherId  Int       @map("MA_GIAM_GIAMaVoucherId")
+  savedAt    DateTime  @default(now()) @map("NgayLuu")
+  usedAt     DateTime? @map("NgaySuDung")
+  status     String    @default("SAVED") @map("TrangThai") @db.VarChar(30)
+
+  customer Customer @relation(fields: [customerId], references: [id])
+  voucher  Voucher  @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, voucherId], map: "uq_khach_voucher")
+  @@index([voucherId], map: "fk_user_voucher_voucher")
+  @@map("VOUCHER_KHACH_HANG")
+}
+
+model VoucherUsage {
+  id             Int       @id @default(autoincrement()) @map("MaLichSuVoucher")
+  customerId     Int       @map("KHACH_HANGMaKhachHang")
+  voucherId      Int       @map("MA_GIAM_GIAMaVoucherId")
+  orderId        Int       @map("DON_HANGMaDonHang")
+  shopId         Int?      @map("CUA_HANGMaCuaHang")
+  fundingSource  String    @default("PLATFORM") @map("NguonTaiTro") @db.VarChar(20)
+  voucherCode    String?   @map("MaCodeLucDat") @db.VarChar(50)
+  promotionId    Int?      @map("KHUYEN_MAIMaKhuyenMai")
+  promotionName  String?   @map("TenChuongTrinhLucDat") @db.VarChar(150)
+  discountType   String?   @map("HinhThucGiamLucDat") @db.VarChar(20)
+  discountValue  Decimal?  @map("GiaTriGiamLucDat") @db.Decimal(19, 0)
+  orderSubtotal  Decimal   @default(0) @map("TamTinhDonHang") @db.Decimal(19, 0)
+  discountAmount Decimal   @default(0) @map("SoTienGiam") @db.Decimal(19, 0)
+  status         String    @default("APPLIED") @map("TrangThai") @db.VarChar(30)
+  usedAt         DateTime  @default(now()) @map("NgaySuDung")
+  releasedAt     DateTime? @map("NgayHoanLuot")
+
+  customer Customer @relation(fields: [customerId], references: [id])
+  voucher  Voucher  @relation(fields: [voucherId], references: [id])
+  order    Order    @relation(fields: [orderId], references: [id])
+  shop     Shop?    @relation(fields: [shopId], references: [id])
+
+  @@unique([orderId, fundingSource, shopId], map: "uq_lich_su_voucher_don_nguon_shop")
+  @@unique([orderId, voucherId], map: "uq_lich_su_voucher_don_voucher")
+  @@index([orderId], map: "idx_usage_don_hang")
+  @@index([customerId], map: "fk_usage_khach")
+  @@index([voucherId], map: "fk_usage_voucher")
+  @@index([shopId], map: "idx_usage_cua_hang")
+  @@index([fundingSource, status, usedAt], map: "idx_usage_nguon_trang_thai")
+  @@map("LICH_SU_VOUCHER")
+}
+
+model OrderCostAllocation {
+  id                     Int      @id @default(autoincrement()) @map("MaPhanBo")
+  orderId                Int      @map("DON_HANGMaDonHang")
+  shopId                 Int      @map("CUA_HANGMaCuaHang")
+  foodSubtotal           Decimal  @default(0) @map("DoanhThuMonAn") @db.Decimal(19, 0)
+  storeDiscountAmount    Decimal  @default(0) @map("GiamGiaCuaHang") @db.Decimal(19, 0)
+  platformDiscountAmount Decimal  @default(0) @map("GiamGiaSan") @db.Decimal(19, 0)
+  totalDiscountAmount    Decimal  @default(0) @map("TongGiamGia") @db.Decimal(19, 0)
+  shippingFee            Decimal  @default(0) @map("PhiGiaoHang") @db.Decimal(19, 0)
+  serviceFee             Decimal  @default(0) @map("PhiDichVu") @db.Decimal(19, 0)
+  customerPayableAmount  Decimal  @default(0) @map("KhachThanhToan") @db.Decimal(19, 0)
+  storeNetRevenue        Decimal  @default(0) @map("ThucNhanCuaHang") @db.Decimal(19, 0)
+  status                 String   @default("ACTIVE") @map("TrangThai") @db.VarChar(20)
+  createdAt              DateTime @default(now()) @map("NgayTao")
+  updatedAt              DateTime @default(now()) @updatedAt @map("NgayCapNhat")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  shop  Shop  @relation(fields: [shopId], references: [id])
+
+  @@unique([orderId, shopId], map: "uq_phan_bo_don_cua_hang")
+  @@index([shopId, status], map: "idx_phan_bo_cua_hang_trang_thai")
+  @@map("PHAN_BO_CHI_PHI_DON_HANG")
+}
+
+// ---------------------------------------------------------------------
+// module favorite (Món ăn yêu thích theo từng khách hàng)
+// ---------------------------------------------------------------------
+
+model FavoriteDish {
+  id         Int      @id @default(autoincrement()) @map("MaMonYeuThich")
+  customerId Int      @map("KHACH_HANGMaKhachHang")
+  dishId     Int      @map("MON_ANMaMonAn")
+  createdAt  DateTime @default(now()) @map("NgayYeuThich") @db.DateTime(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  dish     Dish     @relation(fields: [dishId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, dishId], map: "uq_mon_yeu_thich_khach_mon")
+  @@index([customerId, createdAt], map: "idx_mon_yeu_thich_khach_ngay")
+  @@index([dishId], map: "fk_mon_yeu_thich_mon_an")
+  @@map("MON_AN_YEU_THICH")
 }

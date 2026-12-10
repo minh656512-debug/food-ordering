@@ -7,7 +7,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
-    setupFiles: ['./tests/setup.js'],
+    setupFiles: ['./test/setup.js'],
     env: { VITE_USE_MOCK: 'true' },
   },
 });

@@ -166,10 +166,10 @@ export default function ShopRegisterPage() {
       <AdminErrorBanner error={error} onRetry={load} />
 
       {/* Thẻ trạng thái hồ sơ hiện tại */}
-      <section className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs">
+      <section className="rounded-2xl border border-sky-100 bg-white p-5 sm:p-6 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-orange-100 bg-orange-50 text-[#EA580C]">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sky-100 bg-sky-50 text-[#0B74E5]">
               <StatusIcon className="h-5 w-5" strokeWidth={1.75} />
             </div>
             <div className="space-y-1">
@@ -195,7 +195,7 @@ export default function ShopRegisterPage() {
             {shop && (shop.status === 'OPEN' || shop.status === 'CLOSED') && (
               <Link
                 to="/seller/shop-info"
-                className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-2 text-xs font-semibold text-[#EA580C] hover:bg-orange-100"
+                className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-2 text-xs font-semibold text-[#0B74E5] hover:bg-sky-100"
               >
                 Quản lý thông tin quán
               </Link>
@@ -217,7 +217,7 @@ export default function ShopRegisterPage() {
       {canSubmit && (
         <form
           onSubmit={handleSubmit}
-          className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs space-y-5"
+          className="rounded-2xl border border-sky-100 bg-white p-6 shadow-xs space-y-5"
         >
           <div className="border-b border-slate-100 pb-3.5">
             <h2 className="text-base font-bold text-slate-900">
@@ -239,7 +239,7 @@ export default function ShopRegisterPage() {
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                 placeholder="Ví dụ: Bún Bò Huế Gia Truyền"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
               />
             </div>
 
@@ -255,7 +255,7 @@ export default function ShopRegisterPage() {
                   value={form.phone}
                   onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
                   placeholder="0902000111"
-                  className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3.5 text-sm text-slate-900 tabular-nums outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+                  className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3.5 text-sm text-slate-900 tabular-nums outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
                 />
               </div>
             </div>
@@ -269,7 +269,7 @@ export default function ShopRegisterPage() {
               <select
                 value={form.cuisineType}
                 onChange={(e) => setForm((f) => ({ ...f, cuisineType: e.target.value }))}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
               >
                 {CUISINE_TYPES.map((ct) => (
                   <option key={ct} value={ct}>
@@ -288,7 +288,7 @@ export default function ShopRegisterPage() {
                 value={form.openingHours}
                 onChange={(e) => setForm((f) => ({ ...f, openingHours: e.target.value }))}
                 placeholder="07:00 - 21:00"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 tabular-nums outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 tabular-nums outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
               />
             </div>
           </div>
@@ -305,7 +305,7 @@ export default function ShopRegisterPage() {
                 value={form.address}
                 onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
                 placeholder="Số nhà, đường, phường/xã, quận/huyện, thành phố"
-                className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3.5 text-sm text-slate-900 outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+                className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3.5 text-sm text-slate-900 outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
               />
             </div>
           </div>
@@ -319,7 +319,7 @@ export default function ShopRegisterPage() {
               value={form.description}
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
               placeholder="Giới thiệu thế mạnh món ăn, phong cách phục vụ..."
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
             />
           </div>
 
@@ -346,11 +346,11 @@ export default function ShopRegisterPage() {
                   value={form.licenseImage.startsWith('data:') ? '' : form.licenseImage}
                   onChange={(e) => setForm((f) => ({ ...f, licenseImage: e.target.value }))}
                   placeholder="Dán liên kết ảnh hoặc tải ảnh giấy phép / quán từ máy"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-[#EA580C]"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-[#0B74E5]"
                 />
                 <div className="flex items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-orange-50 hover:border-orange-200 cursor-pointer">
-                    <Upload className="h-3.5 w-3.5 text-[#EA580C]" />
+                  <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-sky-50 hover:border-sky-300 cursor-pointer">
+                    <Upload className="h-3.5 w-3.5 text-[#0B74E5]" />
                     Chọn ảnh minh họa
                     <input type="file" accept="image/*" onChange={handleUploadLicense} className="sr-only" />
                   </label>
@@ -372,7 +372,7 @@ export default function ShopRegisterPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#EA580C] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-orange-700 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#0B74E5] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0284C7] disabled:opacity-50 cursor-pointer"
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               Gửi yêu cầu đăng ký

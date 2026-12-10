@@ -44,7 +44,7 @@ const STATUS_FILTERS = [
 
 const ROLE_BADGE = {
   ADMIN: { label: 'Admin', cls: 'bg-slate-900 text-amber-300 border-slate-800', avatar: 'bg-slate-900 text-amber-300' },
-  SELLER: { label: 'Người bán', cls: 'bg-orange-50 text-[#EA580C] border-orange-200', avatar: 'bg-orange-100 text-[#EA580C]' },
+  SELLER: { label: 'Người bán', cls: 'bg-sky-50 text-[#0B74E5] border-sky-200', avatar: 'bg-sky-100 text-[#0B74E5]' },
   CUSTOMER: { label: 'Khách hàng', cls: 'bg-sky-50 text-sky-700 border-sky-200', avatar: 'bg-sky-100 text-sky-700' },
 };
 
@@ -202,7 +202,7 @@ export default function AccountManagePage() {
       </div>
 
       {/* Thanh tìm kiếm & bộ lọc vai trò / trạng thái */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm space-y-3">
+      <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="relative w-full md:w-96">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -211,7 +211,7 @@ export default function AccountManagePage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Tìm theo họ tên, @username, email hoặc SĐT..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2 pl-9 pr-3 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#EA580C] focus:bg-white focus:ring-2 focus:ring-orange-100"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2 pl-9 pr-3 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#0B74E5] focus:bg-white focus:ring-2 focus:ring-sky-100"
             />
           </div>
 
@@ -246,14 +246,14 @@ export default function AccountManagePage() {
                 onClick={() => setRoleFilter(rt.key)}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   active
-                    ? 'border-[#EA580C] bg-[#EA580C] text-white'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-orange-200 hover:bg-orange-50'
+                    ? 'border-[#0B74E5] bg-[#0B74E5] text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-sky-300 hover:bg-sky-50'
                 }`}
               >
                 <span>{rt.label}</span>
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${
-                    active ? 'bg-white/25 text-white' : 'bg-orange-100 text-[#EA580C]'
+                    active ? 'bg-white/25 text-white' : 'bg-sky-100 text-[#0B74E5]'
                   }`}
                 >
                   {roleCounts[rt.key]}
@@ -265,10 +265,10 @@ export default function AccountManagePage() {
       </div>
 
       {/* Bảng danh sách tài khoản */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[920px] text-sm">
-            <thead className="bg-slate-50/90 text-left text-xs font-semibold text-slate-500">
+            <thead className="bg-[#F8FBFF] text-left text-xs font-semibold text-slate-500">
               <tr>
                 <th className="px-4 py-3.5">Avatar / Tên</th>
                 <th className="px-4 py-3.5">Email</th>
@@ -299,7 +299,7 @@ export default function AccountManagePage() {
                   const canUnlock = acc.status === 'LOCKED';
 
                   return (
-                    <tr key={acc.id} className="hover:bg-orange-50/35 transition-colors">
+                    <tr key={acc.id} className="hover:bg-sky-50/50 transition-colors">
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-3">
                           <span
@@ -311,7 +311,7 @@ export default function AccountManagePage() {
                             <div className="font-bold text-slate-900 flex items-center gap-1.5">
                               <span>{acc.fullName || acc.username}</span>
                               {isSelf && (
-                                <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-[#EA580C]">
+                                <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-[#0B74E5]">
                                   Bạn
                                 </span>
                               )}
@@ -330,7 +330,7 @@ export default function AccountManagePage() {
                       <td className="px-4 py-3.5">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {acc.role === 'CUSTOMER' && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-xs font-semibold text-[#EA580C] tabular-nums">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-[#0B74E5] tabular-nums">
                               <Award className="h-3 w-3" />
                               {acc.loyaltyPoints ?? 0} điểm
                             </span>
@@ -345,9 +345,9 @@ export default function AccountManagePage() {
                           <button
                             type="button"
                             onClick={() => setDetailAcc(acc)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-orange-200 hover:bg-orange-50 cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-sky-300 hover:bg-sky-50 cursor-pointer"
                           >
-                            <Eye className="h-3.5 w-3.5 text-[#EA580C]" />
+                            <Eye className="h-3.5 w-3.5 text-[#0B74E5]" />
                             Chi tiết
                           </button>
 
@@ -385,7 +385,7 @@ export default function AccountManagePage() {
 
         {!loading && filtered.length === 0 && !error && (
           <div className="flex flex-col items-center gap-2 py-14 text-slate-400">
-            <Inbox className="h-9 w-9 text-orange-300" />
+            <Inbox className="h-9 w-9 text-sky-300" />
             <p className="text-sm font-medium text-slate-600">Không tìm thấy tài khoản phù hợp</p>
           </div>
         )}
@@ -434,7 +434,7 @@ export default function AccountManagePage() {
       >
         {detailAcc && (
           <div className="space-y-4 text-sm">
-            <div className="flex items-center gap-4 rounded-xl border border-orange-100 bg-orange-50/40 p-4">
+            <div className="flex items-center gap-4 rounded-xl border border-sky-100 bg-sky-50/50 p-4">
               <span
                 className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-base font-bold ${
                   (ROLE_BADGE[detailAcc.role] || ROLE_BADGE.CUSTOMER).avatar
@@ -468,33 +468,33 @@ export default function AccountManagePage() {
 
             <div className="rounded-xl border border-slate-200 p-4 space-y-2.5 text-slate-700">
               <p className="flex items-center gap-2">
-                <Mail className="h-4 w-4 text-[#EA580C]" />
+                <Mail className="h-4 w-4 text-[#0B74E5]" />
                 <span>Email: {detailAcc.email || 'Chưa cập nhật'}</span>
               </p>
               <p className="flex items-center gap-2 tabular-nums">
-                <Phone className="h-4 w-4 text-[#EA580C]" />
+                <Phone className="h-4 w-4 text-[#0B74E5]" />
                 <span>Điện thoại: {detailAcc.phone || 'Chưa cập nhật'}</span>
               </p>
               {detailAcc.address && (
                 <p className="flex items-start gap-2">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#EA580C]" />
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#0B74E5]" />
                   <span>Địa chỉ: {detailAcc.address}</span>
                 </p>
               )}
               {detailAcc.shopName && (
                 <p className="flex items-center gap-2">
-                  <Store className="h-4 w-4 text-[#EA580C]" />
+                  <Store className="h-4 w-4 text-[#0B74E5]" />
                   <span>Cửa hàng: <strong>{detailAcc.shopName}</strong></span>
                 </p>
               )}
               {detailAcc.role === 'CUSTOMER' && (
                 <p className="flex items-center gap-2 tabular-nums">
-                  <Award className="h-4 w-4 text-[#EA580C]" />
+                  <Award className="h-4 w-4 text-[#0B74E5]" />
                   <span>Điểm tích lũy: <strong>{detailAcc.loyaltyPoints ?? 0} điểm</strong></span>
                 </p>
               )}
               <p className="flex items-center gap-2 tabular-nums">
-                <Calendar className="h-4 w-4 text-[#EA580C]" />
+                <Calendar className="h-4 w-4 text-[#0B74E5]" />
                 <span>Ngày tạo: {formatDateTime(detailAcc.createdAt)}</span>
               </p>
             </div>

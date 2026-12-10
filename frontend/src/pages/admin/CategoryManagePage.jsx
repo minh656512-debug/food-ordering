@@ -207,7 +207,7 @@ export default function CategoryManagePage() {
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#EA580C] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-orange-700 active:scale-[0.98] transition-all cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#0B74E5] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#0284C7] active:scale-[0.98] transition-all cursor-pointer"
           >
             <Plus className="h-4 w-4" />
             Thêm danh mục mới
@@ -253,7 +253,7 @@ export default function CategoryManagePage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Tìm theo tên danh mục hoặc mô tả..."
-            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
           />
         </div>
 
@@ -271,8 +271,8 @@ export default function CategoryManagePage() {
                 onClick={() => setStatusFilter(f.key)}
                 className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   active
-                    ? 'border-[#EA580C] bg-[#EA580C] text-white'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-orange-50'
+                    ? 'border-[#0B74E5] bg-[#0B74E5] text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-sky-50'
                 }`}
               >
                 {f.label}
@@ -283,10 +283,10 @@ export default function CategoryManagePage() {
       </div>
 
       {/* Bảng danh mục */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[740px] text-sm">
-            <thead className="bg-slate-50/90 text-left text-xs font-semibold text-slate-500">
+            <thead className="bg-[#F8FBFF] text-left text-xs font-semibold text-slate-500">
               <tr>
                 <th className="px-4 py-3.5">Tên danh mục</th>
                 <th className="px-4 py-3.5">Mô tả</th>
@@ -313,10 +313,10 @@ export default function CategoryManagePage() {
                   const isHidden = cat.status === 'HIDDEN';
 
                   return (
-                    <tr key={cat.id} className="hover:bg-orange-50/35 transition-colors">
+                    <tr key={cat.id} className="hover:bg-sky-50/50 transition-colors">
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-3">
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-orange-100 bg-orange-50 text-[#EA580C]">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-100 bg-sky-50 text-[#0B74E5]">
                             <IconComp className="h-5 w-5" strokeWidth={1.8} />
                           </span>
                           <div>
@@ -329,7 +329,7 @@ export default function CategoryManagePage() {
                         {cat.description || <span className="text-slate-400">Chưa có mô tả</span>}
                       </td>
                       <td className="px-4 py-3.5 text-center">
-                        <span className="inline-flex items-center justify-center rounded-full border border-orange-200 bg-orange-50 px-3 py-0.5 text-xs font-bold text-[#EA580C] tabular-nums">
+                        <span className="inline-flex items-center justify-center rounded-full border border-sky-200 bg-sky-50 px-3 py-0.5 text-xs font-bold text-[#0B74E5] tabular-nums">
                           {cat.dishCount ?? 0} món
                         </span>
                       </td>
@@ -353,7 +353,7 @@ export default function CategoryManagePage() {
                           <button
                             type="button"
                             onClick={() => openEdit(cat)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#EA580C] hover:bg-orange-50 cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B74E5] hover:bg-sky-50 cursor-pointer"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                             Sửa
@@ -377,7 +377,7 @@ export default function CategoryManagePage() {
 
         {!loading && filtered.length === 0 && !error && (
           <div className="flex flex-col items-center gap-2 py-14 text-slate-400">
-            <Inbox className="h-9 w-9 text-orange-300" />
+            <Inbox className="h-9 w-9 text-sky-300" />
             <p className="text-sm font-medium text-slate-600">Chưa có danh mục phù hợp</p>
           </div>
         )}
@@ -403,7 +403,7 @@ export default function CategoryManagePage() {
               type="submit"
               form="category-form"
               disabled={!form.name.trim() || saving}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#EA580C] px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B74E5] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0284C7] disabled:opacity-50 cursor-pointer"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               {editing ? 'Lưu thay đổi' : 'Tạo danh mục'}
@@ -423,7 +423,7 @@ export default function CategoryManagePage() {
               value={form.name}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               placeholder="Ví dụ: Cơm văn phòng, Bún - Phở - Mì..."
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
             />
           </div>
 
@@ -435,7 +435,7 @@ export default function CategoryManagePage() {
               value={form.description}
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
               placeholder="Mô tả ngắn gọn các món ăn trong danh mục..."
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100"
             />
           </div>
 
@@ -451,7 +451,7 @@ export default function CategoryManagePage() {
                     onClick={() => setForm((f) => ({ ...f, icon: key }))}
                     className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 text-xs font-medium transition-colors cursor-pointer ${
                       selected
-                        ? 'border-[#EA580C] bg-orange-50 text-[#EA580C]'
+                        ? 'border-[#0B74E5] bg-sky-50 text-[#0B74E5]'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                     }`}
                   >
@@ -478,7 +478,7 @@ export default function CategoryManagePage() {
                     onClick={() => setForm((f) => ({ ...f, status: key }))}
                     className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
                       active
-                        ? 'border-[#EA580C] bg-orange-50 text-[#EA580C]'
+                        ? 'border-[#0B74E5] bg-sky-50 text-[#0B74E5]'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                     }`}
                   >

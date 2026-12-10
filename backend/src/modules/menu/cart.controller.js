@@ -31,3 +31,9 @@ export const removeItem = asyncHandler(async (req, res) => {
     await cartService.removeItem(itemId);
     res.status(200).json(ok(null, "Xóa món ăn khỏi giỏ thành công"));
 });
+
+export const clearCart = asyncHandler(async (req, res) => {
+    const customerId = await getCurrentCustomerId(req);
+    await cartService.clearUserCart(customerId);
+    res.status(200).json(ok(null, "Đã làm trống giỏ hàng"));
+});

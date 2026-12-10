@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { authApi } from '../api/authApi';
+import { FavoriteProvider } from './FavoriteContext';
 
 export const AuthContext = createContext(null);
 
@@ -67,7 +68,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider value={value}>
-      {children}
+      <FavoriteProvider user={user}>{children}</FavoriteProvider>
     </AuthContext.Provider>
   );
 }

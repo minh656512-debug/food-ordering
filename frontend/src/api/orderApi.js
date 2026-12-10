@@ -1,4 +1,6 @@
 import axiosClient, { USE_MOCK } from './axiosClient.js';
+import { menuApi } from './menuApi.js';
+import { consumeMockVouchersForOrder, releaseMockVoucherForOrder } from './promotionApi.js';
 import {
   getMockAdminStore,
   isNetworkFallbackError,
@@ -7,7 +9,127 @@ import {
 
 export const orderApi = {
   async placeOrder(payload) {
-    if (USE_MOCK) return { success: true, message: 'Đặt hàng thành công', data: { orderId: 10, status: 'PENDING', ...payload } };
+    if (USE_MOCK) {
+      const s = getMockAdminStore();
+      const cartRes = await menuApi.getCart();
+      const cartItems = cartRes?.data?.items || [];
+      const subtotal = cartItems.reduce(
+        (sum, it) => sum + Number(it.dish?.price || it.price || 0) * Number(it.quantity || 1),
+        0
+      );
+      const shopId = cartItems[0]?.dish?.shopId || cartItems[0]?.dish?.shop?.id || 1;
+      const nextId = s.orders.reduce((m, o) => Math.max(m, o.id), 0) + 1;
+
+      let platformDiscountAmount = 0;
+      let storeDiscountAmount = 0;
+      let totalDiscountAmount = 0;
+      let platformVoucher = null;
+      let storeVoucher = null;
+      let vouchers = [];
+      let voucherSummary = null;
+
+      const hasVouchers = Boolean(
+        payload?.voucherCode ||
+          payload?.platformVoucherCode ||
+          payload?.storeVoucherCode ||
+          (Array.isArray(payload?.voucherCodes) && payload.voucherCodes.length > 0)
+      );
+
+      if (hasVouchers && cartItems.length > 0) {
+        const applied = consumeMockVouchersForOrder({
+          code: payload.voucherCode,
+          platformVoucherCode: payload.platformVoucherCode,
+          storeVoucherCode: payload.storeVoucherCode,
+          voucherCodes: payload.voucherCodes,
+          subtotal,
+          shippingFee: Number(payload?.shippingFee || 0),
+          items: cartItems,
+          shopId,
+          orderId: nextId,
+        });
+        platformDiscountAmount = applied.platformDiscountAmount || 0;
+        storeDiscountAmount = applied.storeDiscountAmount || 0;
+        totalDiscountAmount = applied.totalDiscountAmount || 0;
+        platformVoucher = applied.platformVoucher
+          ? {
+              voucherCode: applied.platformVoucher.code,
+              promotionName: applied.platformVoucher.name,
+              fundingSource: 'PLATFORM',
+              sponsorLabel: 'Sàn FoodOrder VN tài trợ',
+              discountAmount: platformDiscountAmount,
+              status: 'APPLIED',
+            }
+          : null;
+        storeVoucher = applied.storeVoucher
+          ? {
+              voucherCode: applied.storeVoucher.code,
+              promotionName: applied.storeVoucher.name,
+              fundingSource: 'STORE',
+              sponsorLabel: 'Cửa hàng tài trợ',
+              discountAmount: storeDiscountAmount,
+              status: 'APPLIED',
+            }
+          : null;
+        vouchers = [platformVoucher, storeVoucher].filter(Boolean);
+        voucherSummary = vouchers[0] || null;
+      }
+
+      const shippingFee = Number(payload?.shippingFee || 0);
+      const finalTotal = Math.max(0, subtotal + shippingFee - totalDiscountAmount);
+      const storeNetRevenue = Math.max(0, subtotal - storeDiscountAmount);
+      const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+      const cust = s.customers.find((c) => c.accountId === user?.accountId) || s.customers[0];
+      const nowIso = new Date().toISOString();
+      const createdOrder = {
+        id: nextId,
+        customerId: cust?.id || 1,
+        shopId,
+        subtotal,
+        foodSubtotal: subtotal,
+        shippingFee,
+        platformDiscountAmount,
+        storeDiscountAmount,
+        totalDiscountAmount,
+        discountAmount: totalDiscountAmount,
+        storeNetRevenue,
+        voucherCode: voucherSummary?.voucherCode || null,
+        voucher: voucherSummary,
+        platformVoucher,
+        storeVoucher,
+        vouchers,
+        totalAmount: finalTotal,
+        status: 'PENDING',
+        receiverName: payload.receiverName,
+        receiverPhone: payload.receiverPhone,
+        deliveryAddress: payload.deliveryAddress,
+        note: payload.note || null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        items: cartItems.map((it, idx) => ({
+          id: idx + 1,
+          dishId: it.dishId || it.dish?.id,
+          quantity: Number(it.quantity || 1),
+          price: Number(it.dish?.price || it.price || 0),
+        })),
+      };
+      s.orders.unshift(createdOrder);
+      s.payments.push({
+        id: s.payments.reduce((m, p) => Math.max(m, p.id), 0) + 1,
+        orderId: nextId,
+        method: payload.paymentMethod || 'COD',
+        status: 'UNPAID',
+        amount: finalTotal,
+        transactionId: null,
+        paidAt: null,
+      });
+      await menuApi.clearCart().catch(() => {});
+
+      return {
+        success: true,
+        message: 'Đặt hàng thành công',
+        data: { ...buildMockOrder(createdOrder), orderId: nextId },
+      };
+    }
     return axiosClient.post('/orders', payload);
   },
   async getMyOrders() {
@@ -41,7 +163,16 @@ export const orderApi = {
     return axiosClient.post('/payment/sepay/webhook', payload, { headers });
   },
   async cancelOrder(orderId, reason) {
-    if (USE_MOCK) return { success: true, data: { orderId, status: 'CANCELLED', reason } };
+    if (USE_MOCK) {
+      const o = getMockAdminStore().orders.find((x) => x.id === Number(orderId));
+      if (o) {
+        o.status = 'CANCELLED';
+        o.reason = reason || 'Khách hàng hủy đơn';
+        o.updatedAt = new Date().toISOString();
+      }
+      releaseMockVoucherForOrder(orderId);
+      return { success: true, data: { orderId: Number(orderId), status: 'CANCELLED', reason } };
+    }
     return axiosClient.patch(`/orders/${orderId}/cancel`, { reason });
   },
   async rejectOrder(orderId, reason) {
@@ -116,9 +247,30 @@ export function normalizeOrder(raw) {
     ? toPayment(raw)
     : toPayment(o.payment ?? (o.paymentStatus || o.paymentMethod ? { status: o.paymentStatus, method: o.paymentMethod } : null));
   const refund = toRefund(isTx ? raw.refund : o.refund);
+  const foodSubtotal = o.foodSubtotal ?? o.subtotal ?? o.totalAmount ?? payment?.amount ?? 0;
+  const storeDiscountAmount = o.storeDiscountAmount ?? o.storeVoucher?.discountAmount ?? 0;
+  const platformDiscountAmount = o.platformDiscountAmount ?? o.platformVoucher?.discountAmount ?? 0;
+  const totalDiscountAmount =
+    o.totalDiscountAmount ?? o.discountAmount ?? (platformDiscountAmount + storeDiscountAmount || o.voucher?.discountAmount || 0);
+  const storeNetRevenue = o.storeNetRevenue ?? Math.max(0, Number(foodSubtotal) - Number(storeDiscountAmount));
+
   return {
     id: o.id,
     status: o.status,
+    subtotal: foodSubtotal,
+    foodSubtotal,
+    shippingFee: o.shippingFee ?? 0,
+    serviceFee: o.serviceFee ?? 0,
+    platformDiscountAmount,
+    storeDiscountAmount,
+    totalDiscountAmount,
+    discountAmount: totalDiscountAmount,
+    storeNetRevenue,
+    voucherCode: o.voucherCode ?? o.voucher?.voucherCode ?? null,
+    voucher: o.voucher ?? null,
+    platformVoucher: o.platformVoucher ?? null,
+    storeVoucher: o.storeVoucher ?? null,
+    vouchers: Array.isArray(o.vouchers) ? o.vouchers : o.voucher ? [o.voucher] : [],
     totalAmount: o.totalAmount ?? payment?.amount ?? 0,
     receiverName: o.receiverName ?? null,
     receiverPhone: o.receiverPhone ?? null,
@@ -257,6 +409,7 @@ const mockReject = (orderId, reason) => {
   o.reason = reason ?? null;
   o.updatedAt = new Date().toISOString();
   mockRefund(o, reason);
+  releaseMockVoucherForOrder(o.id);
   return buildMockOrder(o);
 };
 
@@ -370,8 +523,18 @@ export const updateOrderStatus = (orderId, action) => withFallback(
   () => ({ success: true, data: mockUpdateStatus(orderId, action) })
 );
 
-// Backend chưa có endpoint duyệt hoàn tiền của admin -> xử lý trên mock + session overlay
 export const approveRefund = async (orderId, fallbackAmount = null, fallbackReason = null) => {
+  if (!USE_MOCK) {
+    try {
+      const res = await axiosClient.post(`/admin/orders/${orderId}/refund`, {
+        reason: fallbackReason || 'Quản trị viên duyệt hoàn tiền',
+      });
+      return { ...res, success: res?.success ?? true, data: normalizeOrder(res?.data) };
+    } catch (err) {
+      if (!isNetworkFallbackError(err)) throw err;
+    }
+  }
+
   const s = getMockAdminStore();
   const existing = s.orders.find((x) => x.id === Number(orderId));
   if (existing) {
@@ -380,6 +543,7 @@ export const approveRefund = async (orderId, fallbackAmount = null, fallbackReas
       throw createMockHttpError(409, 'Đơn hàng không có khoản thanh toán để hoàn tiền', 'NO_PAID_PAYMENT');
     }
     mockRefund(existing, existing.reason || fallbackReason);
+    releaseMockVoucherForOrder(existing.id);
     return { success: true, data: buildMockOrder(existing), fromMock: true };
   }
 

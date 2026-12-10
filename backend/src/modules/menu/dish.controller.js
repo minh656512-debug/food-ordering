@@ -2,14 +2,17 @@ import * as dishService from './dish.service.js';
 import { ok } from '../../common/utils/apiResponse.js';
 import { parseId } from './dish.schema.js';
 import asyncHandler from '../../common/utils/asyncHandler.js';
+import { tryGetCustomerId } from '../../common/utils/currentUser.js';
 
 export const getAll = asyncHandler(async (req, res) => {
-  const result = await dishService.searchDishes(req.query);
+  const customerId = await tryGetCustomerId(req);
+  const result = await dishService.searchDishes(req.query, customerId);
   res.status(200).json(ok(result));
 });
 
 export const getById = asyncHandler(async (req, res) => {
-  const dish = await dishService.getDishDetail(parseId(req.params.id, 'Mã món ăn'));
+  const customerId = await tryGetCustomerId(req);
+  const dish = await dishService.getDishDetail(parseId(req.params.id, 'Mã món ăn'), customerId);
   res.status(200).json(ok(dish));
 });
 

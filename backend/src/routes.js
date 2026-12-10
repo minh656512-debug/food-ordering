@@ -14,7 +14,16 @@ import accountAdminRoutes from "./modules/account/account.admin.routes.js";
 import categoryRoutes from "./modules/menu/category.routes.js"
 import dishRoutes from "./modules/menu/dish.routes.js";
 import cartRoutes from "./modules/menu/cart.routes.js";
+import restaurantRoutes from "./modules/menu/restaurant.routes.js";
 import reviewRoutes from "./modules/menu/review.routes.js";
+import favoriteRoutes from "./modules/menu/favorite.routes.js";
+import {
+    adminPromotionRoutes,
+    promotionRoutes,
+    sellerPromotionRoutes,
+    userVoucherRoutes,
+    voucherRoutes
+} from "./modules/promotion/promotion.routes.js";
 
 // Module Order (BE3)
 import orderRoutes, {
@@ -29,7 +38,8 @@ import paymentRoutes, {
 import refundRoutes from "./modules/order/refund.routes.js";
 
 import shopStatisticRoutes, {
-    adminStatisticRoutes
+    adminStatisticRoutes,
+    sellerRevenueRoutes
 } from "./modules/order/statistic.routes.js";
 
 // Gộp router của các module, tiền tố /api/v1 được gắn ở app.js.
@@ -67,6 +77,8 @@ router.use("/orders", orderRoutes);
 router.use("/orders", refundRoutes);
 
 router.use("/seller/orders", sellerOrderRoutes);
+router.use("/seller/revenue", sellerRevenueRoutes);
+router.use("/seller/promotions", sellerPromotionRoutes);
 
 router.use("/payments", paymentRoutes);
 
@@ -75,14 +87,20 @@ router.use("/shops", shopStatisticRoutes);
 router.use("/admin/orders", adminOrderRoutes);
 router.use("/admin/transactions", adminTransactionRoutes);
 router.use("/admin/statistics", adminStatisticRoutes);
+router.use("/admin/promotions", adminPromotionRoutes);
 
 router.use('/categories', categoryRoutes);
 
 router.use("/dishes", dishRoutes);
+router.use("/restaurants", restaurantRoutes);
+router.use("/promotions", promotionRoutes);
+router.use("/vouchers", voucherRoutes);
+router.use("/users", userVoucherRoutes);
 
 router.use("/carts", cartRoutes);
 router.use("/cart", cartRoutes);
 
 router.use("/reviews", reviewRoutes);
+router.use("/favorites", favoriteRoutes);
 
 export default router;

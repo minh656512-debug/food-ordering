@@ -8,6 +8,7 @@ export function AdminPageHeader({
   fromMock = false,
   loading = false,
   onRefresh,
+  leadingActions = null,
   actions = null,
 }) {
   const reduce = useReducedMotion();
@@ -18,7 +19,7 @@ export function AdminPageHeader({
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
           {fromMock && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-xs font-semibold text-orange-700">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-[#0284C7]">
               <Database className="h-3 w-3" />
               Dữ liệu mẫu (backend chưa chạy)
             </span>
@@ -28,14 +29,15 @@ export function AdminPageHeader({
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
+        {leadingActions}
         {onRefresh && (
           <button
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs transition-colors hover:border-orange-200 hover:bg-orange-50/70 disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs transition-colors hover:border-[#0B74E5] hover:bg-sky-50 hover:text-[#0B74E5] disabled:opacity-60 cursor-pointer"
           >
-            <RefreshCw className={`h-4 w-4 text-[#EA580C] ${loading && !reduce ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-4 w-4 text-[#0B74E5] ${loading && !reduce ? 'animate-spin' : ''}`} />
             Làm mới
           </button>
         )}
@@ -50,32 +52,31 @@ export function AdminKpiCard({
   label,
   value,
   hint,
-  accent = 'orange',
+  accent = 'sky',
   delay = 0,
 }) {
   const reduce = useReducedMotion();
 
   const accentStyles = {
-    orange: 'bg-orange-50 text-[#EA580C] border-orange-100',
+    sky: 'bg-sky-50 text-[#0B74E5] border-sky-100',
+    orange: 'bg-orange-50 text-[#F97316] border-orange-100',
     emerald: 'bg-emerald-50 text-emerald-600 border-emerald-100',
-    sky: 'bg-sky-50 text-sky-600 border-sky-100',
     amber: 'bg-amber-50 text-amber-600 border-amber-100',
   };
 
   return (
     <motion.div
-      initial={reduce ? false : { opacity: 0, y: 12 }}
+      initial={reduce ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={reduce ? { duration: 0 } : { duration: 0.28, delay }}
-      whileHover={reduce ? undefined : { y: -3, transition: { duration: 0.18 } }}
-      className="group rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm transition-[border-color,box-shadow] duration-200 hover:border-orange-200 hover:shadow-[0_12px_28px_rgba(234,88,12,0.08)]"
+      transition={reduce ? { duration: 0 } : { duration: 0.24, delay }}
+      className="group rounded-2xl border border-sky-100 bg-white p-5 shadow-[0_8px_24px_rgba(14,165,233,0.06)] transition-[border-color,box-shadow] duration-200 hover:border-sky-200 hover:shadow-[0_12px_28px_rgba(14,165,233,0.12)]"
     >
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-medium text-slate-500">{label}</p>
         {Icon && (
           <span
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-transform duration-200 group-hover:scale-105 ${
-              accentStyles[accent] || accentStyles.orange
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+              accentStyles[accent] || accentStyles.sky
             }`}
           >
             <Icon className="h-5 w-5" strokeWidth={1.85} />
@@ -146,14 +147,14 @@ export function AdminModal({
           <motion.div
             role="dialog"
             aria-modal="true"
-            initial={reduce ? false : { opacity: 0, y: 14, scale: 0.97 }}
+            initial={reduce ? false : { opacity: 0, y: 12, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.97 }}
-            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
             onClick={(e) => e.stopPropagation()}
-            className={`w-full ${maxWidth} max-h-[90vh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl`}
+            className={`w-full ${maxWidth} max-h-[90vh] flex flex-col overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-2xl`}
           >
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">
+            <div className="flex items-start justify-between gap-4 border-b border-sky-100 px-6 py-4">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">{title}</h2>
                 {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
@@ -162,7 +163,7 @@ export function AdminModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Đóng hộp thoại"
-                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-sky-50 hover:text-slate-700 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -171,7 +172,7 @@ export function AdminModal({
             <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
 
             {footer && (
-              <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 bg-slate-50/70 px-6 py-4">
+              <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-sky-100 bg-[#F8FBFF] px-6 py-4">
                 {footer}
               </div>
             )}

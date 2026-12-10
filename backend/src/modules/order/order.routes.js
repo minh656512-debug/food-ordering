@@ -4,6 +4,8 @@ import authorize from "../../common/middlewares/authorize.js";
 import validate from "../../common/middlewares/validate.js";
 import { ROLES } from "../../common/constants/roles.js";
 import * as orderController from "./order.controller.js";
+import * as refundController from "./refund.controller.js";
+import { adminRefundOrderSchema } from "./refund.schema.js";
 import {
     adminOrdersQuerySchema,
     cancelOrderSchema,
@@ -427,4 +429,12 @@ adminOrderRoutes.get(
     authorize(ROLES.ADMIN),
     validate(adminOrdersQuerySchema, "query"),
     orderController.listAll
+);
+
+adminOrderRoutes.post(
+    "/:id/refund",
+    auth,
+    authorize(ROLES.ADMIN),
+    validate(adminRefundOrderSchema),
+    refundController.adminRefund
 );

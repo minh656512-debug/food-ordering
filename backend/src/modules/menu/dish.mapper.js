@@ -1,5 +1,5 @@
 // Chuyển bản ghi Prisma sang dữ liệu trả về cho client (giá là số, không phải chuỗi Decimal).
-export const toDishResponse = (dish) => ({
+export const toDishResponse = (dish, favoriteMeta = null) => ({
     id: dish.id,
     name: dish.name,
     description: dish.description,
@@ -9,5 +9,7 @@ export const toDishResponse = (dish) => ({
     category: dish.category ? { id: dish.category.id, name: dish.category.name } : null,
     shop: dish.shop
         ? { id: dish.shop.id, name: dish.shop.name, address: dish.shop.address, openingHours: dish.shop.openingHours }
-        : null
+        : null,
+    isFavorite: Boolean(favoriteMeta?.isFavorite),
+    favoritedAt: favoriteMeta?.favoritedAt ?? null
 });
