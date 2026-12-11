@@ -55,6 +55,7 @@ test("chưa đăng nhập: các API cần quyền trả 401", async () => {
         ["GET", "/orders/my"],
         ["GET", "/orders/1"],
         ["PATCH", "/orders/1/cancel"],
+        ["POST", "/orders/1/reorder"],
         ["PATCH", "/orders/1/confirm"],
         ["PATCH", "/orders/1/reject"],
         ["GET", "/seller/orders"],
@@ -75,6 +76,7 @@ test("sai vai trò: trả 403", async () => {
     const cases = [
         ["SELLER", "POST", "/orders", validOrder],
         ["SELLER", "GET", "/orders/my"],
+        ["SELLER", "POST", "/orders/1/reorder"],
         ["SELLER", "POST", "/payments", { orderId: 1, method: "MOCK" }],
         ["CUSTOMER", "PATCH", "/orders/1/confirm"],
         ["CUSTOMER", "PATCH", "/orders/1/reject", { reason: "x" }],

@@ -260,6 +260,13 @@ router.patch(
     orderController.cancel
 );
 
+router.post(
+    "/:id/reorder",
+    auth,
+    authorize(ROLES.CUSTOMER),
+    orderController.reorder
+);
+
 // Người bán chuyển trạng thái theo thứ tự, không nhảy cóc (xem order.rules.js)
 /**
  * @swagger

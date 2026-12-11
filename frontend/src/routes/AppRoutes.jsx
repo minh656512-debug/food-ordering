@@ -20,6 +20,7 @@ import CheckoutPage from '../pages/customer/CheckoutPage';
 import OrderDetailPage from '../pages/customer/OrderDetailPage';
 import OrderHistoryPage from '../pages/customer/OrderHistoryPage';
 import ProfilePage from '../pages/customer/ProfilePage';
+import MyReviewsPage from '../pages/customer/MyReviewsPage';
 import PaymentResultPage from '../pages/customer/PaymentResultPage';
 
 import ShopRegisterPage from '../pages/seller/ShopRegisterPage';
@@ -28,12 +29,14 @@ import MenuManagePage from '../pages/seller/MenuManagePage';
 import OrderManagePage from '../pages/seller/OrderManagePage';
 import SellerOrderHistoryPage from '../pages/seller/OrderHistoryPage';
 import SellerPromotionManagePage from '../pages/seller/PromotionManagePage';
+import SellerReviewManagePage from '../pages/seller/ReviewManagePage';
 import RevenuePage from '../pages/seller/RevenuePage';
 
 import SellerApprovalPage from '../pages/admin/SellerApprovalPage';
 import AccountManagePage from '../pages/admin/AccountManagePage';
 import CategoryManagePage from '../pages/admin/CategoryManagePage';
 import PromotionManagePage from '../pages/admin/PromotionManagePage';
+import AdminReviewManagePage from '../pages/admin/ReviewManagePage';
 import TransactionMonitorPage from '../pages/admin/TransactionMonitorPage';
 import StatisticPage from '../pages/admin/StatisticPage';
 
@@ -55,6 +58,7 @@ export default function AppRoutes() {
         <Route path="/checkout" element={<ProtectedRoute allowedRoles={['CUSTOMER']}><CheckoutPage /></ProtectedRoute>} />
         <Route path="/orders" element={<ProtectedRoute allowedRoles={['CUSTOMER']}><OrderHistoryPage /></ProtectedRoute>} />
         <Route path="/orders/:id" element={<ProtectedRoute allowedRoles={['CUSTOMER']}><OrderDetailPage /></ProtectedRoute>} />
+        <Route path="/my-reviews" element={<ProtectedRoute allowedRoles={['CUSTOMER']}><MyReviewsPage /></ProtectedRoute>} />
         <Route path="/payment-result" element={<PaymentResultPage />} />
         <Route path="/profile" element={<ProtectedRoute allowedRoles={['CUSTOMER', 'SELLER', 'ADMIN']}><ProfilePage /></ProtectedRoute>} />
       </Route>
@@ -64,6 +68,7 @@ export default function AppRoutes() {
         <Route path="shop-info" element={<ShopInfoPage />} />
         <Route path="menu" element={<MenuManagePage />} />
         <Route path="promotions" element={<SellerPromotionManagePage />} />
+        <Route path="reviews" element={<SellerReviewManagePage />} />
         <Route path="orders" element={<OrderManagePage />} />
         <Route path="orders/history" element={<SellerOrderHistoryPage />} />
         <Route path="revenue" element={<RevenuePage />} />
@@ -74,6 +79,7 @@ export default function AppRoutes() {
         <Route path="accounts" element={<AccountManagePage />} />
         <Route path="categories" element={<CategoryManagePage />} />
         <Route path="promotions" element={<PromotionManagePage />} />
+        <Route path="reviews" element={<AdminReviewManagePage />} />
         <Route path="transactions" element={<TransactionMonitorPage />} />
         <Route path="statistics" element={<StatisticPage />} />
       </Route>

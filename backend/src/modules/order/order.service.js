@@ -236,6 +236,173 @@ export const listMyOrders = async (customerId, query) => {
     return orderMapper.toPage(rows, total, query.page, query.limit, orderMapper.toOrderSummary);
 };
 
+// Mua lại từ đơn hàng đã hoàn thành: kiểm tra chủ sở hữu, cửa hàng, trạng thái món, tồn kho và giá hiện tại từ DB.
+// Không tạo đơn hàng hoặc thanh toán tự động; gộp vào giỏ hàng hiện tại theo đúng quy tắc 1 cửa hàng.
+export const reorderOrder = async (customerId, orderId) => {
+    const MAX_CART_QTY_PER_DISH = 99;
+
+    return prisma.$transaction(async (tx) => {
+        const order = await orderRepository.findOrderForReorder(orderId, tx);
+        assertCustomerOwnsOrder(customerId, order);
+
+        if (order.status !== ORDER_STATUS.COMPLETED) {
+            throw new AppError(409, "ORDER_NOT_REORDERABLE", "Chỉ có thể mua lại các đơn hàng đã hoàn thành");
+        }
+
+        const sellerLocked = order.shop?.seller?.account && order.shop.seller.account.status !== "ACTIVE";
+        if (!order.shop || order.shop.status !== SHOP_STATUS.OPEN || sellerLocked) {
+            throw new AppError(409, "SHOP_CLOSED", "Cửa hàng đã ngừng hoạt động");
+        }
+
+        if (!order.items || order.items.length === 0) {
+            throw new AppError(409, "NO_VALID_ITEMS", "Đơn hàng không có món ăn nào để mua lại");
+        }
+
+        let cart = await orderRepository.findCartWithItems(customerId, tx);
+        if (!cart) {
+            cart = await orderRepository.createCart(customerId, tx);
+            cart.items = [];
+        } else if (cart.items && cart.items.length > 0) {
+            const existingShopId = cart.items[0]?.dish?.shopId;
+            if (existingShopId && existingShopId !== order.shopId) {
+                throw new AppError(
+                    409,
+                    "INVALID_SHOP",
+                    "Giỏ hàng hiện đang có món từ cửa hàng khác. Vui lòng hoàn tất hoặc xóa giỏ hàng hiện tại trước khi mua lại."
+                );
+            }
+        }
+
+        const dishIds = Array.from(new Set(order.items.map((it) => Number(it.dishId))));
+        const currentDishes = await orderRepository.findDishesByIds(dishIds, tx);
+        const dishMap = new Map(currentDishes.map((d) => [Number(d.id), d]));
+        const existingQtyMap = new Map((cart.items || []).map((it) => [Number(it.dishId), Number(it.quantity) || 0]));
+
+        const addedItems = [];
+        const skippedItems = [];
+        const adjustedItems = [];
+        const priceChangedItems = [];
+
+        for (const item of order.items) {
+            const dishId = Number(item.dishId);
+            const dish = dishMap.get(dishId);
+
+            if (!dish || Number(dish.shopId) !== Number(order.shopId)) {
+                skippedItems.push({
+                    dishId,
+                    dishName: `Món #${dishId}`,
+                    reason: "NOT_FOUND",
+                    message: "Món ăn không còn tồn tại"
+                });
+                continue;
+            }
+
+            const hasNumericStock = typeof dish.stock === "number";
+            const availableStock = hasNumericStock ? Math.max(0, Number(dish.stock)) : MAX_CART_QTY_PER_DISH;
+
+            if (dish.status !== DISH_AVAILABLE || (hasNumericStock && availableStock <= 0)) {
+                skippedItems.push({
+                    dishId,
+                    dishName: dish.name,
+                    reason: "OUT_OF_STOCK",
+                    message: "Món ăn đã hết hàng"
+                });
+                continue;
+            }
+
+            const currentQtyInCart = existingQtyMap.get(dishId) || 0;
+            const maxAllowedTotal = Math.min(MAX_CART_QTY_PER_DISH, availableStock);
+            const maxAddable = Math.max(0, maxAllowedTotal - currentQtyInCart);
+            const requestedQty = Math.max(1, Number(item.quantity) || 1);
+
+            if (maxAddable <= 0) {
+                skippedItems.push({
+                    dishId,
+                    dishName: dish.name,
+                    reason: "INSUFFICIENT_STOCK",
+                    message: "Số lượng trong giỏ đã đạt giới hạn tồn kho"
+                });
+                continue;
+            }
+
+            const finalAddQty = Math.min(requestedQty, maxAddable);
+            if (finalAddQty < requestedQty) {
+                adjustedItems.push({
+                    dishId,
+                    dishName: dish.name,
+                    requestedQty,
+                    addedQty: finalAddQty
+                });
+            }
+
+            const oldPrice = Number(item.price);
+            const currentPrice = Number(dish.price);
+            if (oldPrice !== currentPrice) {
+                priceChangedItems.push({
+                    dishId,
+                    dishName: dish.name,
+                    oldPrice,
+                    currentPrice
+                });
+            }
+
+            await orderRepository.upsertCartItem(cart.id, dishId, finalAddQty, tx);
+            existingQtyMap.set(dishId, currentQtyInCart + finalAddQty);
+            addedItems.push({
+                dishId,
+                dishName: dish.name,
+                quantity: finalAddQty,
+                price: currentPrice
+            });
+        }
+
+        if (addedItems.length === 0) {
+            const allNotFound = skippedItems.every((it) => it.reason === "NOT_FOUND");
+            const msg = allNotFound
+                ? "Món ăn trong đơn không còn tồn tại"
+                : "Các món ăn trong đơn hiện đã hết hàng hoặc không đủ tồn kho";
+            throw new AppError(409, "NO_VALID_ITEMS", msg, skippedItems);
+        }
+
+        const refreshedCart = await orderRepository.findCartWithItems(customerId, tx);
+        const subtotal = (refreshedCart?.items || []).reduce(
+            (sum, it) => sum + Number(it.dish?.price || 0) * (Number(it.quantity) || 1),
+            0
+        );
+        const totalQuantity = (refreshedCart?.items || []).reduce((sum, it) => sum + (Number(it.quantity) || 1), 0);
+        await orderRepository.updateCartSubtotal(cart.id, subtotal, tx);
+
+        const warnings = [];
+        if (skippedItems.some((it) => it.reason === "OUT_OF_STOCK")) {
+            warnings.push("Một số món đã hết hàng");
+        }
+        if (skippedItems.some((it) => it.reason === "NOT_FOUND")) {
+            warnings.push("Một số món ăn không còn tồn tại");
+        }
+        if (skippedItems.some((it) => it.reason === "INSUFFICIENT_STOCK") || adjustedItems.length > 0) {
+            warnings.push("Một số món được điều chỉnh số lượng theo giới hạn tồn kho");
+        }
+        if (priceChangedItems.length > 0) {
+            warnings.push("Giá món ăn đã thay đổi");
+        }
+
+        return {
+            orderId: order.id,
+            shop: { id: order.shop.id, name: order.shop.name },
+            addedItems,
+            skippedItems,
+            adjustedItems,
+            priceChangedItems,
+            warnings,
+            cart: {
+                id: cart.id,
+                totalQuantity,
+                subtotal
+            }
+        };
+    });
+};
+
 // Xem chi tiết/theo dõi: khách xem đơn của mình, người bán xem đơn của cửa hàng mình, quản trị viên xem tất cả.
 // viewer = { role, customerId? , sellerId? }
 export const getOrderDetail = async (viewer, orderId) => {

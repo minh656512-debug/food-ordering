@@ -3,7 +3,8 @@ import { ok } from '../../common/utils/apiResponse.js';
 import asyncHandler from '../../common/utils/asyncHandler.js';
 
 export const getAll = asyncHandler(async (req, res) => {
-  const categories = await categoryService.getAllCategories();
+  const flat = req.query.flat === 'true' || req.query.flat === '1';
+  const categories = await categoryService.getAllCategories({ flat });
   res.status(200).json(ok(categories));
 });
 

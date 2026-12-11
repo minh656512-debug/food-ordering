@@ -6,7 +6,9 @@ export const toDishResponse = (dish, favoriteMeta = null) => ({
     price: Number(dish.price),
     image: dish.image,
     status: dish.status,
-    category: dish.category ? { id: dish.category.id, name: dish.category.name } : null,
+    category: dish.category
+        ? { id: dish.category.id, name: dish.category.name, parentId: dish.category.parentId ?? null }
+        : null,
     shop: dish.shop
         ? { id: dish.shop.id, name: dish.shop.name, address: dish.shop.address, openingHours: dish.shop.openingHours }
         : null,

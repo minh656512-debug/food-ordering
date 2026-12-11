@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -48,6 +48,8 @@ function DishThumb({ src, name }) {
 
 export default function CartPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [reorderNotice, setReorderNotice] = useState(() => location.state?.reorderNotice || null);
   const [cart, setCart] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -296,6 +298,51 @@ export default function CartPage() {
           <span>Thêm món khác</span>
         </Link>
       </div>
+
+      {reorderNotice && (
+        <div
+          role="status"
+          className="flex items-start justify-between gap-3 p-4 rounded-2xl bg-[#EAF6FF] border border-sky-200 text-slate-700 text-xs sm:text-sm"
+        >
+          <div className="space-y-1.5">
+            <p className="font-semibold text-[#0878DF]">
+              {reorderNotice.warnings?.length
+                ? `Đã thêm ${reorderNotice.addedItems?.length || 0} món hợp lệ từ đơn #${reorderNotice.orderId} vào giỏ hàng`
+                : `Mua lại thành công đơn hàng #${reorderNotice.orderId}`}
+            </p>
+            {reorderNotice.skippedItems?.length > 0 && (
+              <p className="text-rose-700">
+                Món bị bỏ qua:{' '}
+                {reorderNotice.skippedItems.map((it) => `${it.dishName} (${it.message})`).join(', ')}
+              </p>
+            )}
+            {reorderNotice.adjustedItems?.length > 0 && (
+              <p className="text-amber-700">
+                Điều chỉnh số lượng theo tồn kho:{' '}
+                {reorderNotice.adjustedItems
+                  .map((it) => `${it.dishName}: thêm ${it.addedQty}/${it.requestedQty}`)
+                  .join(', ')}
+              </p>
+            )}
+            {reorderNotice.priceChangedItems?.length > 0 && (
+              <p className="text-amber-700">
+                Giá món ăn đã thay đổi:{' '}
+                {reorderNotice.priceChangedItems
+                  .map((it) => `${it.dishName} (${formatMoney(it.oldPrice)} → ${formatMoney(it.currentPrice)})`)
+                  .join(', ')}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setReorderNotice(null)}
+            aria-label="Đóng thông báo mua lại"
+            className="p-1 rounded-full hover:bg-sky-200/60 text-slate-500 cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="flex items-center gap-2.5 p-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl text-sm">

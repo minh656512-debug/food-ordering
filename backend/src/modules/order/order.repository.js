@@ -82,3 +82,70 @@ export const deleteCartItems = (cartId, db = prisma) =>
 
 export const resetCartSubtotal = (cartId, db = prisma) =>
     db.cart.update({ where: { id: cartId }, data: { subtotal: 0 } });
+
+export const findOrderForReorder = (id, db = prisma) =>
+    db.order.findUnique({
+        where: { id },
+        include: {
+            shop: {
+                select: {
+                    id: true,
+                    name: true,
+                    status: true,
+                    seller: {
+                        select: {
+                            account: { select: { status: true } }
+                        }
+                    }
+                }
+            },
+            items: {
+                select: {
+                    id: true,
+                    dishId: true,
+                    quantity: true,
+                    price: true
+                },
+                orderBy: { id: "asc" }
+            }
+        }
+    });
+
+export const createCart = (customerId, db = prisma) =>
+    db.cart.create({ data: { customerId: Number(customerId) } });
+
+export const findDishesByIds = (dishIds, db = prisma) =>
+    db.dish.findMany({
+        where: { id: { in: dishIds.map(Number) } },
+        select: {
+            id: true,
+            name: true,
+            price: true,
+            status: true,
+            shopId: true
+        }
+    });
+
+export const upsertCartItem = (cartId, dishId, quantity, db = prisma) =>
+    db.cartItem.upsert({
+        where: {
+            cartId_dishId: {
+                cartId: Number(cartId),
+                dishId: Number(dishId)
+            }
+        },
+        update: {
+            quantity: { increment: Number(quantity) }
+        },
+        create: {
+            cartId: Number(cartId),
+            dishId: Number(dishId),
+            quantity: Number(quantity)
+        }
+    });
+
+export const updateCartSubtotal = (cartId, subtotal, db = prisma) =>
+    db.cart.update({
+        where: { id: Number(cartId) },
+        data: { subtotal: Number(subtotal) }
+    });

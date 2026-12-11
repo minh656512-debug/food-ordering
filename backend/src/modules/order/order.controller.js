@@ -41,6 +41,13 @@ export const cancel = asyncHandler(async (req, res) => {
     res.json(ok(data, "Đã hủy đơn hàng"));
 });
 
+export const reorder = asyncHandler(async (req, res) => {
+    const customerId = await getCurrentCustomerId(req);
+    const data = await orderService.reorderOrder(customerId, parseId(req.params.id, "Mã đơn hàng"));
+    const message = data.warnings?.length ? data.warnings.join(". ") : "Mua lại thành công";
+    res.json(ok(data, message));
+});
+
 // ---- Người bán ----
 
 export const listSeller = asyncHandler(async (req, res) => {

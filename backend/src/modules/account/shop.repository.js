@@ -21,9 +21,13 @@ export const updateStatusIf = async (id, fromStatuses, data, db = prisma) => {
     return result.count;
 };
 
-// ---- API công khai: chỉ cửa hàng đang mở (OPEN) ----
+// ---- API công khai: chỉ cửa hàng đang mở (OPEN) và chủ quán hoạt động (ACTIVE) ----
 export const searchOpen = async ({ keyword }, skip, take, db = prisma) => {
-    const where = { status: "OPEN", ...(keyword && { name: { contains: keyword } }) };
+    const where = {
+        status: "OPEN",
+        seller: { account: { status: "ACTIVE" } },
+        ...(keyword && { name: { contains: keyword } })
+    };
     const [rows, total] = await Promise.all([
         db.shop.findMany({ where, orderBy: { id: "asc" }, skip, take }),
         db.shop.count({ where })
@@ -31,4 +35,5 @@ export const searchOpen = async ({ keyword }, skip, take, db = prisma) => {
     return { rows, total };
 };
 
-export const findOpenById = (id, db = prisma) => db.shop.findFirst({ where: { id, status: "OPEN" } });
+export const findOpenById = (id, db = prisma) =>
+    db.shop.findFirst({ where: { id, status: "OPEN", seller: { account: { status: "ACTIVE" } } } });

@@ -232,19 +232,45 @@ export default function HomePage() {
     }
   };
 
+  const selectedCategorySet = useMemo(() => {
+    if (!selectedCategory || selectedCategory === 'FAVORITES') return null;
+    const ids = new Set([Number(selectedCategory)]);
+    const walk = (nodes) => {
+      (nodes || []).forEach((node) => {
+        if (ids.has(Number(node.id)) || ids.has(Number(node.parentId))) {
+          ids.add(Number(node.id));
+        }
+        if (Array.isArray(node.children) && node.children.length > 0) {
+          if (ids.has(Number(node.id))) {
+            const addAll = (kids) =>
+              kids.forEach((k) => {
+                ids.add(Number(k.id));
+                if (k.children?.length) addAll(k.children);
+              });
+            addAll(node.children);
+          } else {
+            walk(node.children);
+          }
+        }
+      });
+    };
+    walk(categories);
+    return ids;
+  }, [categories, selectedCategory]);
+
   const filteredDishes = useMemo(() => {
     const matched = dishes.filter((d) => {
       const dishId = Number(d.id ?? d.MaMonAn);
-      const catId = d.category?.id ?? d.categoryId ?? d.DANH_MUCMaDanhMuc;
+      const catId = Number(d.category?.id ?? d.categoryId ?? d.DANH_MUCMaDanhMuc);
       const matchCat =
         selectedCategory === 'FAVORITES'
           ? favoriteSet.has(dishId)
-          : !selectedCategory || catId === selectedCategory;
+          : !selectedCategorySet || selectedCategorySet.has(catId);
       const matchSearch = !searchTerm.trim() || matchesQuery(d.name || d.TenMonAn || '', searchTerm);
       return matchCat && matchSearch;
     });
     return sortDishes(matched);
-  }, [dishes, selectedCategory, searchTerm, favoriteSet, sortDishes]);
+  }, [dishes, selectedCategory, selectedCategorySet, searchTerm, favoriteSet, sortDishes]);
 
   const handleSmartSearch = (term, dish) => {
     setSearchTerm(term);

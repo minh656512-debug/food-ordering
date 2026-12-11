@@ -2,13 +2,42 @@ import * as dishRepository from './dish.repository.js';
 import AppError from '../../common/utils/AppError.js';
 import * as dishMapper from './dish.mapper.js';
 import * as favoriteService from './favorite.service.js';
+import * as categoryService from './category.service.js';
 import { toPage } from '../order/order.mapper.js';
 
-export const searchDishes = async ({ keyword, categoryId, shopId, page = 1, limit = 10 } = {}, customerId = null) => {
+export const searchDishes = async (
+  { keyword, categoryId, categoryIds, shopId, storeId, minPrice, maxPrice, status, sort = 'default', page = 1, limit = 10 } = {},
+  customerId = null
+) => {
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.max(1, Number(limit) || 10);
   const skip = (safePage - 1) * safeLimit;
-  const filters = { keyword, categoryId, shopId };
+  const effectiveShopId = shopId ?? storeId;
+
+  const rawCategoryIds = Array.from(
+    new Set(
+      [
+        ...(Array.isArray(categoryIds) ? categoryIds : []),
+        ...(categoryId !== undefined && categoryId !== null ? [categoryId] : [])
+      ]
+        .map(Number)
+        .filter((n) => Number.isInteger(n) && n > 0)
+    )
+  );
+
+  const expandedCategoryIds =
+    rawCategoryIds.length > 0 ? await categoryService.expandCategoryIds(rawCategoryIds) : undefined;
+
+  const filters = {
+    keyword,
+    categoryId: rawCategoryIds.length === 1 && (!expandedCategoryIds || expandedCategoryIds.length <= 1) ? rawCategoryIds[0] : undefined,
+    categoryIds: expandedCategoryIds && expandedCategoryIds.length > 0 ? expandedCategoryIds : undefined,
+    shopId: effectiveShopId,
+    minPrice,
+    maxPrice,
+    status: status || 'AVAILABLE',
+    sort
+  };
 
   if (!customerId) {
     const { rows, total } = await dishRepository.searchPublic(filters, skip, safeLimit);

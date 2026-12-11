@@ -25,8 +25,10 @@ model Account {
   status    String   @default("ACTIVE") @map("TrangThai") @db.VarChar(30)
   createdAt DateTime @default(now()) @map("NgayTao")
 
-  customer Customer?
-  seller   Seller?
+  customer       Customer?
+  seller         Seller?
+  reviewReports  ReviewReport[]
+  moderationLogs ReviewModerationLog[]
 
   @@map("TAI_KHOAN")
 }
@@ -40,10 +42,11 @@ model Customer {
   loyaltyPoints Int     @default(0) @map("DiemTichLuy")
   accountId     Int     @unique(map: "uq_khach_hang_tai_khoan") @map("TAI_KHOANMaTaiKhoan")
 
-  account Account  @relation(fields: [accountId], references: [id])
-  cart          Cart?
-  orders        Order[]
+  account        Account        @relation(fields: [accountId], references: [id])
+  cart           Cart?
+  orders         Order[]
   reviews        Review[]
+  storeReviews   StoreReview[]
   userVouchers   UserVoucher[]
   voucherUsages  VoucherUsage[]
   favoriteDishes FavoriteDish[]
@@ -58,8 +61,9 @@ model Seller {
   phone     String @unique(map: "uq_nguoi_ban_sdt") @map("SoDienThoai") @db.VarChar(15)
   accountId Int    @unique(map: "uq_nguoi_ban_tai_khoan") @map("TAI_KHOANMaTaiKhoan")
 
-  account Account @relation(fields: [accountId], references: [id])
-  shops   Shop[]
+  account       Account       @relation(fields: [accountId], references: [id])
+  shops         Shop[]
+  reviewReplies ReviewReply[]
 
   @@map("NGUOI_BAN")
 }
@@ -76,11 +80,14 @@ model Shop {
   createdAt    DateTime @default(now()) @map("NgayTao")
   sellerId     Int      @map("NGUOI_BANMaNguoiBan")
 
-  seller        Seller                @relation(fields: [sellerId], references: [id])
-  dishes        Dish[]
-  orders        Order[]
-  promotions    Promotion[]
-  voucherUsages VoucherUsage[]
+  seller          Seller                @relation(fields: [sellerId], references: [id])
+  dishes          Dish[]
+  orders          Order[]
+  reviews         Review[]
+  storeReviews    StoreReview[]
+  reviewReplies   ReviewReply[]
+  promotions      Promotion[]
+  voucherUsages   VoucherUsage[]
   costAllocations OrderCostAllocation[]
 
   @@index([sellerId], map: "fk_cua_hang_nguoi_ban")
@@ -97,9 +104,13 @@ model Category {
   id          Int     @id @default(autoincrement()) @map("MaDanhMuc")
   name        String  @unique(map: "uq_danh_muc_ten") @map("TenDanhMuc") @db.VarChar(100)
   description String? @map("MoTa") @db.VarChar(255)
+  parentId    Int?    @map("MaDanhMucCha")
 
-  dishes Dish[]
+  parent   Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children Category[] @relation("CategoryHierarchy")
+  dishes   Dish[]
 
+  @@index([parentId], map: "idx_danh_muc_cha")
   @@map("DANH_MUC")
 }
 
@@ -155,22 +166,140 @@ model CartItem {
 }
 
 model Review {
-  id         Int      @id @default(autoincrement()) @map("MaDanhGia")
-  rating     Int      @map("SoSao")
-  comment    String?  @map("BinhLuan") @db.VarChar(1000)
-  createdAt  DateTime @default(now()) @map("NgayDanhGia")
-  customerId Int      @map("KHACH_HANGMaKhachHang")
-  dishId     Int      @map("MON_ANMaMonAn")
-  orderId    Int      @map("DON_HANGMaDonHang")
+  id          Int      @id @default(autoincrement()) @map("MaDanhGia")
+  rating      Int      @map("SoSao")
+  comment     String?  @map("BinhLuan") @db.VarChar(1000)
+  quickTags   String?  @map("NhanNhanh") @db.Text
+  status      String   @default("VISIBLE") @map("TrangThai") @db.VarChar(20)
+  hideReason  String?  @map("LyDoAn") @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("NgayDanhGia")
+  updatedAt   DateTime @default(now()) @updatedAt @map("NgayCapNhat")
+  customerId  Int      @map("KHACH_HANGMaKhachHang")
+  dishId      Int      @map("MON_ANMaMonAn")
+  orderId     Int      @map("DON_HANGMaDonHang")
+  shopId      Int?     @map("CUA_HANGMaCuaHang")
+  orderItemId Int?     @unique(map: "uq_danh_gia_order_item") @map("CHITIET_DON_HANGMaChiTiet")
 
-  customer Customer @relation(fields: [customerId], references: [id])
-  dish     Dish     @relation(fields: [dishId], references: [id])
-  order    Order    @relation(fields: [orderId], references: [id])
+  customer       Customer              @relation(fields: [customerId], references: [id])
+  dish           Dish                  @relation(fields: [dishId], references: [id])
+  order          Order                 @relation(fields: [orderId], references: [id])
+  shop           Shop?                 @relation(fields: [shopId], references: [id])
+  orderItem      OrderItem?            @relation(fields: [orderItemId], references: [id])
+  images         ReviewImage[]
+  reply          ReviewReply?
+  reports        ReviewReport[]
+  moderationLogs ReviewModerationLog[]
 
   @@unique([orderId, dishId], map: "uq_danh_gia_don_mon")
   @@index([customerId], map: "fk_danh_gia_khach_hang")
   @@index([dishId], map: "fk_danh_gia_mon_an")
+  @@index([shopId, status, createdAt], map: "idx_danh_gia_cua_hang_tt")
+  @@index([dishId, status, createdAt], map: "idx_danh_gia_mon_tt")
   @@map("DANH_GIA")
+}
+
+model ReviewImage {
+  id        Int      @id @default(autoincrement()) @map("MaHinhAnh")
+  reviewId  Int      @map("DANH_GIAMaDanhGia")
+  imageUrl  String   @map("DuongDanAnh") @db.VarChar(500)
+  createdAt DateTime @default(now()) @map("NgayTao")
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([reviewId], map: "idx_hinh_anh_danh_gia")
+  @@map("HINH_ANH_DANH_GIA")
+}
+
+model StoreReview {
+  id                        Int      @id @default(autoincrement()) @map("MaDanhGiaCuaHang")
+  customerId                Int      @map("KHACH_HANGMaKhachHang")
+  orderId                   Int      @map("DON_HANGMaDonHang")
+  shopId                    Int      @map("CUA_HANGMaCuaHang")
+  foodQualityRating         Int?     @map("DiemChatLuongMon")
+  serviceRating             Int?     @map("DiemPhucVu")
+  preparationTimeRating     Int?     @map("DiemThoiGianChuanBi")
+  packagingRating           Int?     @map("DiemDongGoi")
+  descriptionAccuracyRating Int?     @map("DiemDungMoTa")
+  overallRating             Decimal  @map("DiemTongThe") @db.Decimal(3, 2)
+  comment                   String?  @map("BinhLuan") @db.VarChar(1000)
+  status                    String   @default("VISIBLE") @map("TrangThai") @db.VarChar(20)
+  hideReason                String?  @map("LyDoAn") @db.VarChar(255)
+  createdAt                 DateTime @default(now()) @map("NgayDanhGia")
+  updatedAt                 DateTime @default(now()) @updatedAt @map("NgayCapNhat")
+
+  customer       Customer              @relation(fields: [customerId], references: [id])
+  order          Order                 @relation(fields: [orderId], references: [id])
+  shop           Shop                  @relation(fields: [shopId], references: [id])
+  reply          ReviewReply?
+  reports        ReviewReport[]
+  moderationLogs ReviewModerationLog[]
+
+  @@unique([orderId, shopId], map: "uq_danh_gia_cua_hang_don")
+  @@index([shopId, status, createdAt], map: "idx_dgch_cua_hang_tt")
+  @@index([customerId], map: "idx_dgch_khach")
+  @@map("DANH_GIA_CUA_HANG")
+}
+
+model ReviewReply {
+  id            Int      @id @default(autoincrement()) @map("MaPhanHoi")
+  reviewId      Int?     @unique(map: "uq_phan_hoi_dish_review") @map("DANH_GIAMaDanhGia")
+  storeReviewId Int?     @unique(map: "uq_phan_hoi_store_review") @map("DANH_GIA_CUA_HANGMaDanhGia")
+  sellerId      Int      @map("NGUOI_BANMaNguoiBan")
+  shopId        Int      @map("CUA_HANGMaCuaHang")
+  content       String   @map("NoiDung") @db.VarChar(1000)
+  createdAt     DateTime @default(now()) @map("NgayTao")
+  updatedAt     DateTime @default(now()) @updatedAt @map("NgayCapNhat")
+
+  review      Review?      @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  storeReview StoreReview? @relation(fields: [storeReviewId], references: [id], onDelete: Cascade)
+  seller      Seller       @relation(fields: [sellerId], references: [id])
+  shop        Shop         @relation(fields: [shopId], references: [id])
+
+  @@index([shopId], map: "idx_phan_hoi_cua_hang")
+  @@index([sellerId], map: "idx_phan_hoi_nguoi_ban")
+  @@map("PHAN_HOI_DANH_GIA")
+}
+
+model ReviewReport {
+  id            Int      @id @default(autoincrement()) @map("MaBaoCao")
+  reviewId      Int?     @map("DANH_GIAMaDanhGia")
+  storeReviewId Int?     @map("DANH_GIA_CUA_HANGMaDanhGia")
+  reporterId    Int      @map("TAI_KHOANMaNguoiBaoCao")
+  reporterRole  String   @map("VaiTroBaoCao") @db.VarChar(20)
+  reason        String   @map("LyDo") @db.VarChar(60)
+  description   String?  @map("MoTa") @db.VarChar(500)
+  status        String   @default("PENDING") @map("TrangThai") @db.VarChar(20)
+  adminNote     String?  @map("GhiChuAdmin") @db.VarChar(500)
+  handledById   Int?     @map("NguoiXuLyId")
+  createdAt     DateTime @default(now()) @map("NgayTao")
+  updatedAt     DateTime @default(now()) @updatedAt @map("NgayCapNhat")
+
+  review      Review?      @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  storeReview StoreReview? @relation(fields: [storeReviewId], references: [id], onDelete: Cascade)
+  reporter    Account      @relation(fields: [reporterId], references: [id])
+
+  @@index([status, createdAt], map: "idx_bao_cao_trang_thai")
+  @@index([reviewId], map: "idx_bao_cao_dish_review")
+  @@index([storeReviewId], map: "idx_bao_cao_store_review")
+  @@map("BAO_CAO_DANH_GIA")
+}
+
+model ReviewModerationLog {
+  id            Int      @id @default(autoincrement()) @map("MaLog")
+  reviewId      Int?     @map("DANH_GIAMaDanhGia")
+  storeReviewId Int?     @map("DANH_GIA_CUA_HANGMaDanhGia")
+  adminId       Int      @map("TAI_KHOANMaAdmin")
+  action        String   @map("HanhDong") @db.VarChar(30)
+  reason        String   @map("LyDo") @db.VarChar(500)
+  createdAt     DateTime @default(now()) @map("NgayTao")
+
+  review      Review?      @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  storeReview StoreReview? @relation(fields: [storeReviewId], references: [id], onDelete: Cascade)
+  admin       Account      @relation(fields: [adminId], references: [id])
+
+  @@index([reviewId, createdAt], map: "idx_mod_log_dish_review")
+  @@index([storeReviewId, createdAt], map: "idx_mod_log_store_review")
+  @@map("LICH_SU_KIEM_DUYET_DANH_GIA")
 }
 
 // ---------------------------------------------------------------------
@@ -204,6 +333,7 @@ model Order {
   items           OrderItem[]
   payments        Payment[]
   reviews         Review[]
+  storeReviews    StoreReview[]
   voucherUsages   VoucherUsage[]
   costAllocations OrderCostAllocation[]
 
@@ -220,8 +350,9 @@ model OrderItem {
   orderId  Int     @map("DON_HANGMaDonHang")
   dishId   Int     @map("MON_ANMaMonAn")
 
-  order Order @relation(fields: [orderId], references: [id])
-  dish  Dish  @relation(fields: [dishId], references: [id])
+  order  Order   @relation(fields: [orderId], references: [id])
+  dish   Dish    @relation(fields: [dishId], references: [id])
+  review Review?
 
   @@unique([orderId, dishId], map: "uq_chitiet_don_hang_mon")
   @@index([dishId], map: "fk_chitiet_don_hang_mon_an")

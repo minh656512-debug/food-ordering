@@ -1181,7 +1181,7 @@ export const adminApi = {
     return withFallback(
       async () => {
         const [catRes, dishRes] = await Promise.all([
-          axiosClient.get('/categories'),
+          axiosClient.get('/categories', { params: { flat: 'true' } }),
           axiosClient.get('/dishes', { params: { page: 1, limit: 50 } }).catch(() => null),
         ]);
         const metaMap = readCategoryMeta();

@@ -6,24 +6,61 @@ export const findAll = async () => {
   });
 };
 
-// Khách chỉ thấy món đang bán (AVAILABLE) của cửa hàng đang mở (OPEN).
-const publicWhere = ({ keyword, categoryId, shopId }) => ({
-  status: 'AVAILABLE',
-  shop: { status: 'OPEN' },
-  ...(categoryId && { categoryId }),
-  ...(shopId && { shopId }),
-  ...(keyword && { name: { contains: keyword } })
-});
+// Khách chỉ thấy món thuộc cửa hàng đang mở (OPEN) và chủ quán không bị khóa (ACTIVE).
+export const buildPublicWhere = ({ keyword, categoryId, categoryIds, shopId, minPrice, maxPrice, status } = {}) => {
+  let statusFilter = 'AVAILABLE';
+  if (status === 'UNAVAILABLE') {
+    statusFilter = 'UNAVAILABLE';
+  } else if (status === 'ALL') {
+    statusFilter = { in: ['AVAILABLE', 'UNAVAILABLE'] };
+  }
+
+  const priceFilter =
+    minPrice !== undefined || maxPrice !== undefined
+      ? {
+          price: {
+            ...(minPrice !== undefined && { gte: minPrice }),
+            ...(maxPrice !== undefined && { lte: maxPrice })
+          }
+        }
+      : {};
+
+  const categoryFilter =
+    Array.isArray(categoryIds) && categoryIds.length > 0
+      ? { categoryId: { in: categoryIds } }
+      : categoryId
+        ? { categoryId }
+        : {};
+
+  return {
+    status: statusFilter,
+    shop: { status: 'OPEN', seller: { account: { status: 'ACTIVE' } } },
+    ...categoryFilter,
+    ...(shopId && { shopId }),
+    ...(keyword && { name: { contains: keyword } }),
+    ...priceFilter
+  };
+};
+
+const resolveOrderBy = (sort = 'default') => {
+  if (sort === 'price_asc') return [{ price: 'asc' }, { id: 'asc' }];
+  if (sort === 'price_desc') return [{ price: 'desc' }, { id: 'asc' }];
+  if (sort === 'newest') return [{ id: 'desc' }];
+  return [{ id: 'asc' }];
+};
+
+const publicWhere = buildPublicWhere;
 
 const publicInclude = {
-  category: { select: { id: true, name: true } },
+  category: { select: { id: true, name: true, parentId: true } },
   shop: { select: { id: true, name: true, address: true, openingHours: true } }
 };
 
 export const searchPublic = async (filters, skip, take) => {
   const where = publicWhere(filters);
+  const orderBy = resolveOrderBy(filters?.sort);
   const [rows, total] = await Promise.all([
-    prisma.dish.findMany({ where, include: publicInclude, orderBy: { id: 'asc' }, skip, take }),
+    prisma.dish.findMany({ where, include: publicInclude, orderBy, skip, take }),
     prisma.dish.count({ where })
   ]);
   return { rows, total };
@@ -55,16 +92,16 @@ export const searchPublicExcludingIds = async (filters, excludeIds = [], skip = 
   return prisma.dish.findMany({
     where: excludingWhere(filters, excludeIds),
     include: publicInclude,
-    orderBy: { id: 'asc' },
+    orderBy: resolveOrderBy(filters?.sort),
     skip,
     take
   });
 };
 
-// Chi tiết món: xem được cả món tạm hết (UNAVAILABLE) nếu cửa hàng đang mở.
+// Chi tiết món: xem được cả món tạm hết (UNAVAILABLE) nếu cửa hàng đang mở và chủ quán hoạt động.
 export const findPublicById = async (id) => {
   return await prisma.dish.findFirst({
-    where: { id, shop: { status: 'OPEN' } },
+    where: { id, shop: { status: 'OPEN', seller: { account: { status: 'ACTIVE' } } } },
     include: publicInclude
   });
 };

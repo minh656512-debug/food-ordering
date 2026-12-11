@@ -133,8 +133,126 @@ export const orderApi = {
     return axiosClient.post('/orders', payload);
   },
   async getMyOrders() {
-    if (USE_MOCK) return { success: true, data: [] };
+    if (USE_MOCK) {
+      const s = getMockAdminStore();
+      const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+      const cust = s.customers.find((c) => c.accountId === user?.accountId);
+      if (!cust) return { success: true, data: { items: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 1 } } };
+      return { success: true, data: mockList({ customerId: cust.id, limit: 50 }) };
+    }
     return axiosClient.get('/orders/my');
+  },
+  async reorderOrder(orderId) {
+    if (USE_MOCK) {
+      const s = getMockAdminStore();
+      const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+      const cust = s.customers.find((c) => c.accountId === user?.accountId);
+      const order = s.orders.find((x) => x.id === Number(orderId));
+      if (!order || !cust || Number(order.customerId) !== Number(cust.id)) {
+        throw createMockHttpError(404, 'Không tìm thấy đơn hàng', 'ORDER_NOT_FOUND');
+      }
+      if (order.status !== 'COMPLETED') {
+        throw createMockHttpError(409, 'Chỉ có thể mua lại các đơn hàng đã hoàn thành', 'ORDER_NOT_REORDERABLE');
+      }
+      const shop = s.shops.find((sh) => sh.id === order.shopId);
+      const seller = shop ? s.sellers?.find((sel) => sel.id === shop.sellerId) : null;
+      const sellerAcc = seller ? s.accounts?.find((acc) => acc.id === seller.accountId) : null;
+      if (!shop || shop.status !== 'OPEN' || (sellerAcc && sellerAcc.status !== 'ACTIVE')) {
+        throw createMockHttpError(409, 'Cửa hàng đã ngừng hoạt động', 'SHOP_CLOSED');
+      }
+
+      const cartRes = await menuApi.getCart();
+      const cartItems = cartRes?.data?.items || [];
+      if (cartItems.length > 0) {
+        const existingShopId = cartItems[0]?.dish?.shopId ?? cartItems[0]?.dish?.shop?.id;
+        if (existingShopId && Number(existingShopId) !== Number(order.shopId)) {
+          throw createMockHttpError(
+            409,
+            'Giỏ hàng hiện đang có món từ cửa hàng khác. Vui lòng hoàn tất hoặc xóa giỏ hàng hiện tại trước khi mua lại.',
+            'INVALID_SHOP'
+          );
+        }
+      }
+
+      const MAX_QTY = 99;
+      const existingQtyMap = new Map(cartItems.map((it) => [Number(it.dishId), Number(it.quantity) || 0]));
+      const addedItems = [];
+      const skippedItems = [];
+      const adjustedItems = [];
+      const priceChangedItems = [];
+
+      for (const item of order.items || []) {
+        const dishId = Number(item.dishId);
+        const dish = s.dishes.find((d) => d.id === dishId);
+        if (!dish || Number(dish.shopId) !== Number(order.shopId)) {
+          skippedItems.push({ dishId, dishName: `Món #${dishId}`, reason: 'NOT_FOUND', message: 'Món ăn không còn tồn tại' });
+          continue;
+        }
+        const hasStock = typeof dish.stock === 'number';
+        const availStock = hasStock ? Math.max(0, Number(dish.stock)) : MAX_QTY;
+        if (dish.status !== 'AVAILABLE' || (hasStock && availStock <= 0)) {
+          skippedItems.push({ dishId, dishName: dish.name, reason: 'OUT_OF_STOCK', message: 'Món ăn đã hết hàng' });
+          continue;
+        }
+        const currentInCart = existingQtyMap.get(dishId) || 0;
+        const maxAddable = Math.max(0, Math.min(MAX_QTY, availStock) - currentInCart);
+        const reqQty = Math.max(1, Number(item.quantity) || 1);
+        if (maxAddable <= 0) {
+          skippedItems.push({ dishId, dishName: dish.name, reason: 'INSUFFICIENT_STOCK', message: 'Số lượng trong giỏ đã đạt giới hạn tồn kho' });
+          continue;
+        }
+        const finalAddQty = Math.min(reqQty, maxAddable);
+        if (finalAddQty < reqQty) {
+          adjustedItems.push({ dishId, dishName: dish.name, requestedQty: reqQty, addedQty: finalAddQty });
+        }
+        if (Number(item.price) !== Number(dish.price)) {
+          priceChangedItems.push({ dishId, dishName: dish.name, oldPrice: Number(item.price), currentPrice: Number(dish.price) });
+        }
+
+        await menuApi.addToCart({ dishId, quantity: finalAddQty });
+        existingQtyMap.set(dishId, currentInCart + finalAddQty);
+        addedItems.push({ dishId, dishName: dish.name, quantity: finalAddQty, price: Number(dish.price) });
+      }
+
+      if (addedItems.length === 0) {
+        const allNotFound = skippedItems.every((it) => it.reason === 'NOT_FOUND');
+        throw createMockHttpError(
+          409,
+          allNotFound ? 'Món ăn trong đơn không còn tồn tại' : 'Các món ăn trong đơn hiện đã hết hàng hoặc không đủ tồn kho',
+          'NO_VALID_ITEMS'
+        );
+      }
+
+      const refreshed = await menuApi.getCart();
+      const refreshedItems = refreshed?.data?.items || [];
+      const totalQuantity = refreshedItems.reduce((sum, it) => sum + (Number(it.quantity) || 1), 0);
+      const subtotal = refreshedItems.reduce((sum, it) => sum + Number(it.dish?.price || 0) * (Number(it.quantity) || 1), 0);
+
+      const warnings = [];
+      if (skippedItems.some((it) => it.reason === 'OUT_OF_STOCK')) warnings.push('Một số món đã hết hàng');
+      if (skippedItems.some((it) => it.reason === 'NOT_FOUND')) warnings.push('Một số món ăn không còn tồn tại');
+      if (skippedItems.some((it) => it.reason === 'INSUFFICIENT_STOCK') || adjustedItems.length > 0) {
+        warnings.push('Một số món được điều chỉnh số lượng theo giới hạn tồn kho');
+      }
+      if (priceChangedItems.length > 0) warnings.push('Giá món ăn đã thay đổi');
+
+      const message = warnings.length > 0 ? warnings.join('. ') : 'Mua lại thành công';
+      return {
+        success: true,
+        message,
+        data: {
+          orderId: order.id,
+          shop: { id: shop.id, name: shop.name },
+          addedItems,
+          skippedItems,
+          adjustedItems,
+          priceChangedItems,
+          warnings,
+          cart: { id: 1, totalQuantity, subtotal },
+        },
+      };
+    }
+    return axiosClient.post(`/orders/${orderId}/reorder`);
   },
   async getOrderDetail(orderId) {
     return withFallback(

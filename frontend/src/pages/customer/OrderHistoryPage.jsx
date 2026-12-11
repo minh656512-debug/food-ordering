@@ -1,7 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronRight, ClipboardList, MapPin, Plus, Store, Calendar } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  AlertCircle,
+  Calendar,
+  CheckCircle2,
+  ClipboardList,
+  Eye,
+  MapPin,
+  Plus,
+  RotateCcw,
+  Star,
+  Store,
+} from 'lucide-react';
 import { orderApi } from '../../api/orderApi';
+import { reviewApi } from '../../api/reviewApi';
+import OrderReviewModal from '../../components/reviews/OrderReviewModal';
+import { useToast } from '../../hooks/useToast';
 import { formatMoney } from '../../utils/formatMoney';
 
 const STATUS_MAP = {
@@ -28,16 +42,46 @@ function StatusBadge({ status }) {
 }
 
 export default function OrderHistoryPage() {
+  const navigate = useNavigate();
+  const toast = useToast();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reorderingId, setReorderingId] = useState(null);
+  const [reviewStatusMap, setReviewStatusMap] = useState({});
+  const [reviewModalOrder, setReviewModalOrder] = useState(null);
+  const [loadingReviewOrderId, setLoadingReviewOrderId] = useState(null);
+
+  const loadReviewStatuses = async (orderList) => {
+    const completed = (orderList || []).filter((o) => o.status === 'COMPLETED');
+    if (completed.length === 0) return;
+    const entries = await Promise.all(
+      completed.map(async (o) => {
+        try {
+          const r = await reviewApi.getOrderReviewStatus(o.id);
+          return [o.id, r?.data || null];
+        } catch {
+          return [o.id, null];
+        }
+      })
+    );
+    setReviewStatusMap((prev) => {
+      const next = { ...prev };
+      entries.forEach(([id, st]) => {
+        if (st) next[id] = st;
+      });
+      return next;
+    });
+  };
 
   useEffect(() => {
     const fetchOrders = async () => {
       setLoading(true);
       try {
         const res = await orderApi.getMyOrders();
-        setOrders(res.data?.items || res.data || []);
+        const list = res.data?.items || res.data || [];
+        setOrders(list);
+        loadReviewStatuses(list);
       } catch (err) {
         setError(err?.message || 'Không thể tải lịch sử đơn hàng.');
       } finally {
@@ -46,6 +90,68 @@ export default function OrderHistoryPage() {
     };
     fetchOrders();
   }, []);
+
+  const handleOpenReviewModal = async (order) => {
+    setLoadingReviewOrderId(order.id);
+    try {
+      let targetOrder = order;
+      if (!Array.isArray(order.items) || order.items.length === 0) {
+        const detailRes = await orderApi.getOrderDetail(order.id);
+        targetOrder = detailRes?.data || order;
+      }
+      if (!reviewStatusMap[order.id]) {
+        const stRes = await reviewApi.getOrderReviewStatus(order.id);
+        if (stRes?.data) {
+          setReviewStatusMap((prev) => ({ ...prev, [order.id]: stRes.data }));
+        }
+      }
+      setReviewModalOrder(targetOrder);
+    } catch (err) {
+      toast.error(err?.message || 'Không thể mở form đánh giá đơn hàng.');
+    } finally {
+      setLoadingReviewOrderId(null);
+    }
+  };
+
+  const handleReviewCompleted = async () => {
+    if (!reviewModalOrder?.id) return;
+    try {
+      const stRes = await reviewApi.getOrderReviewStatus(reviewModalOrder.id);
+      if (stRes?.data) {
+        setReviewStatusMap((prev) => ({ ...prev, [reviewModalOrder.id]: stRes.data }));
+      }
+    } catch {
+      // Bỏ qua lỗi tải lại trạng thái
+    }
+  };
+
+  const handleReorder = async (order) => {
+    if (reorderingId) return;
+    setError('');
+    setReorderingId(order.id);
+    try {
+      const res = await orderApi.reorderOrder(order.id);
+      const data = res?.data || {};
+      const totalQty = data?.cart?.totalQuantity;
+      if (typeof totalQty === 'number') {
+        window.dispatchEvent(new CustomEvent('cart-sync', { detail: { count: totalQty, pulse: true } }));
+      }
+      const hasWarnings = Array.isArray(data?.warnings) && data.warnings.length > 0;
+      const summaryMessage = hasWarnings ? data.warnings.join('. ') : 'Mua lại thành công';
+      if (hasWarnings) {
+        toast.info(summaryMessage);
+      } else {
+        toast.success('Mua lại thành công');
+      }
+      navigate('/cart', { state: { reorderNotice: data } });
+    } catch (err) {
+      const msg = err?.message || 'Không thể mua lại đơn hàng này.';
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setReorderingId(null);
+    }
+  };
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -58,18 +164,31 @@ export default function OrderHistoryPage() {
             Theo dõi trạng thái và xem lại các đơn hàng bạn đã đặt
           </p>
         </div>
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#0B74E5] hover:bg-[#0284C7] text-xs font-semibold text-white shadow-xs transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Đặt món mới</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/my-reviews"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-sky-200 bg-white hover:bg-sky-50 text-xs font-semibold text-[#0878DF] shadow-xs transition-colors"
+          >
+            <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+            <span>Đánh giá của tôi</span>
+          </Link>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#0B74E5] hover:bg-[#0284C7] text-xs font-semibold text-white shadow-xs transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Đặt món mới</span>
+          </Link>
+        </div>
       </div>
 
       {error && (
-        <div className="p-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl text-sm">
-          {error}
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 p-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl text-sm"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{error}</span>
         </div>
       )}
 
@@ -95,48 +214,112 @@ export default function OrderHistoryPage() {
         </div>
       ) : (
         <div className="space-y-3.5">
-          {orders.map((order) => (
-            <Link
-              key={order.id}
-              to={`/orders/${order.id}`}
-              className="group block bg-white border border-sky-100 hover:border-sky-300 rounded-2xl p-5 shadow-[0_8px_24px_rgba(14,165,233,0.06)] hover:shadow-[0_12px_28px_rgba(14,165,233,0.12)] transition-[border-color,box-shadow] space-y-3"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="font-bold text-slate-900 text-sm sm:text-base tabular-nums">
-                    Đơn hàng #{order.id}
-                  </span>
-                  <StatusBadge status={order.status} />
-                </div>
+          {orders.map((order) => {
+            const canReorder = order.status === 'COMPLETED';
+            const isBusy = reorderingId === order.id;
 
-                <div className="flex items-center gap-1.5">
+            return (
+              <article
+                key={order.id}
+                className="bg-white border border-sky-100 hover:border-sky-300 rounded-2xl p-5 shadow-[0_8px_24px_rgba(14,165,233,0.06)] hover:shadow-[0_12px_28px_rgba(14,165,233,0.12)] transition-[border-color,box-shadow] space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <Link
+                      to={`/orders/${order.id}`}
+                      className="font-bold text-slate-900 hover:text-[#0878DF] text-sm sm:text-base tabular-nums transition-colors"
+                    >
+                      Đơn hàng #{order.id}
+                    </Link>
+                    <StatusBadge status={order.status} />
+                  </div>
+
                   <span className="font-bold text-[#0B74E5] text-base sm:text-lg tabular-nums">
                     {formatMoney(order.totalAmount)}
                   </span>
-                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#0B74E5] group-hover:translate-x-0.5 transition-all" />
                 </div>
-              </div>
 
-              <div className="text-xs text-slate-500 flex flex-wrap gap-x-5 gap-y-1.5">
-                <span className="inline-flex items-center gap-1.5">
-                  <Store className="w-3.5 h-3.5 text-[#0284C7]" />
-                  <strong className="text-slate-800 font-medium">{order.shop?.name || 'Quán ăn'}</strong>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{order.deliveryAddress}</span>
-                </span>
-                {order.createdAt && (
-                  <span className="inline-flex items-center gap-1.5 tabular-nums">
-                    <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                    <span>{new Date(order.createdAt).toLocaleDateString('vi-VN')}</span>
+                <div className="text-xs text-slate-500 flex flex-wrap gap-x-5 gap-y-1.5">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Store className="w-3.5 h-3.5 text-[#0284C7]" />
+                    <strong className="text-slate-800 font-medium">{order.shop?.name || 'Quán ăn'}</strong>
                   </span>
-                )}
-              </div>
-            </Link>
-          ))}
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                    <span>{order.deliveryAddress}</span>
+                  </span>
+                  {order.createdAt && (
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
+                      <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{new Date(order.createdAt).toLocaleDateString('vi-VN')}</span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="pt-3 border-t border-sky-50 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-slate-500 truncate max-w-md">
+                    {Array.isArray(order.itemNames) && order.itemNames.length > 0
+                      ? order.itemNames.join(', ')
+                      : Array.isArray(order.items) && order.items.length > 0
+                        ? order.items.map((it) => it.dishName).filter(Boolean).join(', ')
+                        : ''}
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-2 ml-auto">
+                    <Link
+                      to={`/orders/${order.id}`}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-sky-200 bg-white hover:bg-sky-50 text-[#0878DF] text-xs font-semibold transition-colors"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Xem chi tiết</span>
+                    </Link>
+
+                    {canReorder &&
+                      (reviewStatusMap[order.id]?.isFullyReviewed ? (
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Đã đánh giá</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={loadingReviewOrderId === order.id}
+                          onClick={() => handleOpenReviewModal(order)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                        >
+                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                          <span>
+                            {loadingReviewOrderId === order.id ? 'Đang mở...' : 'Đánh giá đơn hàng'}
+                          </span>
+                        </button>
+                      ))}
+
+                    {canReorder && (
+                      <button
+                        type="button"
+                        disabled={Boolean(reorderingId)}
+                        onClick={() => handleReorder(order)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0878DF] hover:bg-[#0668C2] text-white text-xs font-semibold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+                      >
+                        <RotateCcw className={`w-3.5 h-3.5 ${isBusy ? 'animate-spin' : ''}`} />
+                        <span>{isBusy ? 'Đang thêm...' : 'Mua lại'}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
+
+      <OrderReviewModal
+        open={Boolean(reviewModalOrder)}
+        onClose={() => setReviewModalOrder(null)}
+        order={reviewModalOrder}
+        reviewStatus={reviewModalOrder ? reviewStatusMap[reviewModalOrder.id] : null}
+        onCompleted={handleReviewCompleted}
+      />
     </div>
   );
 }

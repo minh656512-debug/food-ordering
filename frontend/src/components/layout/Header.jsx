@@ -14,6 +14,7 @@ import {
   Menu,
   X,
   LayoutDashboard,
+  Star,
 } from 'lucide-react';
 import { menuApi } from '../../api/menuApi';
 import { useAuth } from '../../hooks/useAuth';
@@ -321,6 +322,20 @@ export default function Header({ floating = false }) {
                             : 'Đơn hàng của tôi'}
                       </span>
                     </Link>
+                    {user.role === 'CUSTOMER' && (
+                      <Link
+                        to="/my-reviews"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          resetScrollToTop();
+                        }}
+                        className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-sky-50 hover:text-[#0B74E5] transition-colors"
+                      >
+                        <Star className="w-4 h-4 text-slate-400" strokeWidth={1.75} />
+                        <span>Đánh giá của tôi</span>
+                      </Link>
+                    )}
                   </div>
 
                   <div className="border-t border-sky-50 pt-1">

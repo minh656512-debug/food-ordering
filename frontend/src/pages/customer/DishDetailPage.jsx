@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Heart, MapPin, ShoppingCart, Store, UtensilsCrossed } from 'lucide-react';
 import { menuApi } from '../../api/menuApi';
 import Loading from '../../components/common/Loading';
+import DishReviewsSection from '../../components/reviews/DishReviewsSection';
 import { useAddToCart, useOrderNow } from '../../hooks/useAddToCart';
 import { useFavorites } from '../../hooks/useFavorites';
 import { formatMoney } from '../../utils/formatMoney';
@@ -162,6 +163,8 @@ export default function DishDetailPage() {
           </div>
         </div>
       </div>
+
+      <DishReviewsSection dishId={dishId} />
     </div>
   );
 }

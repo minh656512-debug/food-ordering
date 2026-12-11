@@ -6,6 +6,7 @@ import {
   Users,
   Layers,
   ReceiptText,
+  MessageSquare,
   Ticket,
 } from 'lucide-react';
 import Sidebar from '../components/layout/Sidebar';
@@ -16,6 +17,7 @@ const adminLinks = [
   { to: '/admin/accounts', label: 'Quản lý tài khoản', Icon: Users },
   { to: '/admin/categories', label: 'Quản lý danh mục', Icon: Layers },
   { to: '/admin/promotions', label: 'Quản lý khuyến mãi', Icon: Ticket },
+  { to: '/admin/reviews', label: 'Quản lý đánh giá', Icon: MessageSquare },
   { to: '/admin/transactions', label: 'Giám sát đơn & giao dịch', Icon: ReceiptText },
 ];
 

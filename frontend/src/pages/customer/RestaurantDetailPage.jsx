@@ -25,6 +25,7 @@ import RestaurantDishGrid from '../../components/restaurant/RestaurantDishGrid';
 import DishDetailModal from '../../components/restaurant/DishDetailModal';
 import RestaurantCartSidebar from '../../components/restaurant/RestaurantCartSidebar';
 import RestaurantReviewSection from '../../components/restaurant/RestaurantReviewSection';
+import StoreReviewsSection from '../../components/reviews/StoreReviewsSection';
 
 const FOLLOW_STORAGE_KEY = 'foodorder_followed_restaurants';
 
@@ -760,6 +761,8 @@ export default function RestaurantDetailPage() {
         user={user}
         onSubmitReview={handleSubmitReview}
       />
+
+      <StoreReviewsSection shopId={id} />
 
       {/* Modal chi tiết món ăn */}
       <DishDetailModal

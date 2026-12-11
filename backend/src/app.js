@@ -42,9 +42,10 @@ app.use(express.urlencoded({ extended: true }));
 // Ghi log request
 app.use(morgan("dev"));
 
-// Phục vụ ảnh món ăn tĩnh từ thư mục database/anh
+// Phục vụ ảnh món ăn tĩnh từ thư mục database/anh và ảnh đánh giá từ uploads/reviews
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 app.use("/database/anh", express.static(path.resolve(__dirname, "../../database/anh")));
+app.use("/uploads/reviews", express.static(path.resolve(__dirname, "../uploads/reviews")));
 
 // ---------------------------------------------------------------------
 // Endpoint nhận Webhook từ SePay (Công khai, không yêu cầu JWT)

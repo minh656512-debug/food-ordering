@@ -67,7 +67,7 @@ describe('Trang Nhà hàng (/restaurants) & Thực đơn (/search)', () => {
   it('trang Thực đơn (/search) không còn hiển thị phần Nhà hàng đang mở cửa nhưng vẫn hiển thị thực đơn món ăn', async () => {
     renderApp('/search');
 
-    expect(await screen.findByRole('heading', { name: 'Khám phá thực đơn' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Thực đơn' })).toBeInTheDocument();
     expect((await screen.findAllByText('Cơm tấm sườn nướng')).length).toBeGreaterThan(0);
 
     expect(screen.queryByText(/Nhà hàng đang mở cửa/)).toBeNull();

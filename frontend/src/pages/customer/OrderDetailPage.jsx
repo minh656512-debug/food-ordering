@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Clock, CreditCard, MapPin, Phone, User } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Clock, CreditCard, MapPin, Phone, Star, User } from 'lucide-react';
 import { orderApi } from '../../api/orderApi';
+import { reviewApi } from '../../api/reviewApi';
+import OrderReviewModal from '../../components/reviews/OrderReviewModal';
 import { formatMoney } from '../../utils/formatMoney';
 
 export default function OrderDetailPage() {
@@ -11,12 +13,17 @@ export default function OrderDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  const [reviewStatus, setReviewStatus] = useState(null);
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
 
   const fetchOrder = async () => {
     setLoading(true);
     try {
       const res = await orderApi.getOrderDetail(id);
       setOrder(res.data);
+      if (res.data?.status === 'COMPLETED') {
+        reviewApi.getOrderReviewStatus(id).then((r) => setReviewStatus(r.data)).catch(() => {});
+      }
     } catch (err) {
       setError(err?.message || 'Không thể tải chi tiết đơn hàng.');
     } finally {
@@ -255,6 +262,34 @@ export default function OrderDetailPage() {
           </button>
         </div>
       )}
+
+      {order.status === 'COMPLETED' && (
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          {reviewStatus?.isFullyReviewed ? (
+            <span className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Đã đánh giá</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setReviewModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#0878DF] hover:bg-[#0668C2] text-white text-xs font-semibold shadow-xs cursor-pointer"
+            >
+              <Star className="w-4 h-4" />
+              <span>Đánh giá đơn hàng</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      <OrderReviewModal
+        open={reviewModalOpen}
+        onClose={() => setReviewModalOpen(false)}
+        order={order}
+        reviewStatus={reviewStatus}
+        onCompleted={fetchOrder}
+      />
     </div>
   );
 }

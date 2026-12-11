@@ -1,7 +1,9 @@
 import prisma from '../../config/prisma.js';
 
 export const findAll = async () => {
-  return await prisma.category.findMany();
+  return await prisma.category.findMany({
+    orderBy: { id: 'asc' }
+  });
 };
 
 export const create = async (data) => {

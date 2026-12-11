@@ -15,7 +15,7 @@ import categoryRoutes from "./modules/menu/category.routes.js"
 import dishRoutes from "./modules/menu/dish.routes.js";
 import cartRoutes from "./modules/menu/cart.routes.js";
 import restaurantRoutes from "./modules/menu/restaurant.routes.js";
-import reviewRoutes from "./modules/menu/review.routes.js";
+import reviewRoutes, { adminReviewRoutes, sellerReviewRoutes } from "./modules/menu/review.routes.js";
 import favoriteRoutes from "./modules/menu/favorite.routes.js";
 import {
     adminPromotionRoutes,
@@ -79,6 +79,7 @@ router.use("/orders", refundRoutes);
 router.use("/seller/orders", sellerOrderRoutes);
 router.use("/seller/revenue", sellerRevenueRoutes);
 router.use("/seller/promotions", sellerPromotionRoutes);
+router.use("/seller/reviews", sellerReviewRoutes);
 
 router.use("/payments", paymentRoutes);
 
@@ -88,6 +89,7 @@ router.use("/admin/orders", adminOrderRoutes);
 router.use("/admin/transactions", adminTransactionRoutes);
 router.use("/admin/statistics", adminStatisticRoutes);
 router.use("/admin/promotions", adminPromotionRoutes);
+router.use("/admin/reviews", adminReviewRoutes);
 
 router.use('/categories', categoryRoutes);
 

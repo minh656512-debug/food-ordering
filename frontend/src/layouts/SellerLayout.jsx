@@ -7,6 +7,7 @@ import {
   TrendingUp,
   Store,
   FilePlus2,
+  MessageSquare,
   Ticket,
 } from 'lucide-react';
 import Sidebar from '../components/layout/Sidebar';
@@ -15,6 +16,7 @@ const sellerLinks = [
   { to: '/seller/orders', label: 'Quản lý đơn hàng', Icon: ClipboardList },
   { to: '/seller/menu', label: 'Quản lý thực đơn', Icon: UtensilsCrossed },
   { to: '/seller/promotions', label: 'Khuyến mãi cửa hàng', Icon: Ticket },
+  { to: '/seller/reviews', label: 'Quản lý đánh giá', Icon: MessageSquare },
   { to: '/seller/orders/history', label: 'Lịch sử đơn hàng', Icon: Clock },
   { to: '/seller/revenue', label: 'Thống kê doanh thu', Icon: TrendingUp },
   { to: '/seller/shop-info', label: 'Thông tin cửa hàng', Icon: Store },

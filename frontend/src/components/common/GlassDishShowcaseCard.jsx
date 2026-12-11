@@ -9,6 +9,7 @@ export default function GlassDishShowcaseCard({
   onAddToCart,
   onOrderNow,
   showMeta = false,
+  showStatusBadge = false,
 }) {
   const dishId = dish.id || dish.MaMonAn;
   const dishName = dish.name || dish.TenMonAn || 'Món ăn';
@@ -82,7 +83,12 @@ export default function GlassDishShowcaseCard({
 
         {unavailable && (
           <span className="absolute bottom-2 left-2 px-2.5 py-0.5 rounded-full bg-slate-900/75 text-white text-[11px] font-medium">
-            Tạm hết món
+            Hết hàng
+          </span>
+        )}
+        {!unavailable && showStatusBadge && (
+          <span className="absolute bottom-2 left-2 px-2.5 py-0.5 rounded-full bg-emerald-600/90 text-white text-[11px] font-medium shadow-xs">
+            Còn hàng
           </span>
         )}
       </div>

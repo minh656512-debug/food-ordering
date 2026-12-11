@@ -111,26 +111,127 @@ const buildMockCartResponse = () => {
   return { items: mockCartItems, totalAmount, subtotal: totalAmount };
 };
 
+const buildCategoryTreeFromFlat = (flatList = []) => {
+  const byId = new Map();
+  flatList.forEach((raw) => {
+    const id = Number(raw.id);
+    if (!Number.isFinite(id)) return;
+    byId.set(id, {
+      id,
+      name: raw.name,
+      description: raw.description ?? null,
+      icon: raw.icon ?? null,
+      status: raw.status ?? 'VISIBLE',
+      parentId: raw.parentId !== undefined && raw.parentId !== null ? Number(raw.parentId) : null,
+      level: 1,
+      children: [],
+    });
+  });
+
+  const roots = [];
+  for (const node of byId.values()) {
+    if (node.parentId && node.parentId !== node.id && byId.has(node.parentId)) {
+      byId.get(node.parentId).children.push(node);
+    } else {
+      roots.push(node);
+    }
+  }
+
+  const assignLevels = (nodes, level = 1, visited = new Set()) => {
+    nodes.sort((a, b) => a.id - b.id);
+    for (const node of nodes) {
+      if (visited.has(node.id)) continue;
+      visited.add(node.id);
+      node.level = level;
+      if (node.children.length > 0) assignLevels(node.children, level + 1, visited);
+    }
+  };
+  assignLevels(roots, 1);
+  return roots;
+};
+
+const collectMockDescendantIds = (flatList = [], rawIds = []) => {
+  const childrenMap = new Map();
+  flatList.forEach((item) => {
+    const id = Number(item.id);
+    const parentId = item.parentId !== undefined && item.parentId !== null ? Number(item.parentId) : null;
+    if (parentId !== null) {
+      if (!childrenMap.has(parentId)) childrenMap.set(parentId, []);
+      childrenMap.get(parentId).push(id);
+    }
+  });
+  const result = new Set();
+  const queue = rawIds.map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    if (result.has(cur)) continue;
+    result.add(cur);
+    (childrenMap.get(cur) || []).forEach((kid) => {
+      if (!result.has(kid)) queue.push(kid);
+    });
+  }
+  return result;
+};
+
 export const menuApi = {
-  async getCategories() {
-    if (USE_MOCK) return { success: true, data: getMockAdminStore().categories };
-    return axiosClient.get('/categories');
+  async getCategories(params = {}) {
+    if (USE_MOCK) {
+      const flat = params?.flat === true || params?.flat === 'true' || params?.flat === '1';
+      const raw = getMockAdminStore().categories || [];
+      return { success: true, data: flat ? raw : buildCategoryTreeFromFlat(raw) };
+    }
+    return axiosClient.get('/categories', { params });
   },
   async getDishes(params = {}) {
+    const cleanEntries = Object.entries(params)
+      .filter(([, value]) => value !== '' && value !== null && value !== undefined && (!Array.isArray(value) || value.length > 0))
+      .map(([key, value]) => [key, Array.isArray(value) ? value.join(',') : value]);
+    const cleanParams = Object.fromEntries(cleanEntries);
+
     if (USE_MOCK) {
       const store = getMockAdminStore();
       const ids = openShops().map((s) => s.id);
-      const kw = (params.keyword || '').trim().toLowerCase();
-      const rows = store.dishes
-        .filter((d) => d.status === 'AVAILABLE' && ids.includes(d.shopId))
-        .filter((d) => !params.categoryId || d.categoryId === Number(params.categoryId))
-        .filter((d) => !params.shopId || d.shopId === Number(params.shopId))
+      const kw = (cleanParams.keyword || '').trim().toLowerCase();
+      const targetShopId = cleanParams.shopId ?? cleanParams.storeId;
+      const targetStatus = String(cleanParams.status || 'AVAILABLE').toUpperCase();
+      const minP = cleanParams.minPrice !== undefined ? Number(cleanParams.minPrice) : null;
+      const maxP = cleanParams.maxPrice !== undefined ? Number(cleanParams.maxPrice) : null;
+
+      const selectedCatIds = [];
+      if (cleanParams.categoryId) selectedCatIds.push(Number(cleanParams.categoryId));
+      if (cleanParams.categoryIds) {
+        String(cleanParams.categoryIds)
+          .split(',')
+          .map((x) => Number(x.trim()))
+          .filter((n) => Number.isInteger(n) && n > 0)
+          .forEach((n) => selectedCatIds.push(n));
+      }
+      const allowedCatSet =
+        selectedCatIds.length > 0 ? collectMockDescendantIds(store.categories || [], selectedCatIds) : null;
+
+      let rows = store.dishes
+        .filter((d) => ids.includes(d.shopId))
+        .filter((d) => targetStatus === 'ALL' || d.status === targetStatus)
+        .filter((d) => !allowedCatSet || allowedCatSet.has(Number(d.categoryId)))
+        .filter((d) => !targetShopId || d.shopId === Number(targetShopId))
+        .filter((d) => minP === null || Number(d.price) >= minP)
+        .filter((d) => maxP === null || Number(d.price) <= maxP)
         .filter((d) => !kw || d.name.toLowerCase().includes(kw))
         .map(toMockDish);
+
+      if (cleanParams.sort === 'price_asc') {
+        rows = [...rows].sort((a, b) => Number(a.price) - Number(b.price));
+      } else if (cleanParams.sort === 'price_desc') {
+        rows = [...rows].sort((a, b) => Number(b.price) - Number(a.price));
+      } else if (cleanParams.sort === 'newest') {
+        rows = [...rows].sort((a, b) => Number(b.id) - Number(a.id));
+      }
+
       const favIds = readLocalFavoriteIds(getCurrentStoredCustomer());
-      return { success: true, data: paginate(sortDishesWithFavorites(rows, favIds), params) };
+      const ordered = cleanParams.sort && cleanParams.sort !== 'default' ? rows : sortDishesWithFavorites(rows, favIds);
+      return { success: true, data: paginate(ordered, cleanParams) };
     }
-    const res = await axiosClient.get('/dishes', { params });
+    const res = await axiosClient.get('/dishes', { params: cleanParams });
     return enrichDishResponse(res);
   },
   async getDishById(id) {
