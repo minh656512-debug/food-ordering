@@ -46,6 +46,7 @@ app.use(morgan("dev"));
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 app.use("/database/anh", express.static(path.resolve(__dirname, "../../database/anh")));
 app.use("/uploads/reviews", express.static(path.resolve(__dirname, "../uploads/reviews")));
+app.use("/uploads/refunds", express.static(path.resolve(__dirname, "../uploads/refunds")));
 
 // ---------------------------------------------------------------------
 // Endpoint nhận Webhook từ SePay (Công khai, không yêu cầu JWT)

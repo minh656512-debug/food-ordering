@@ -1,3 +1,4 @@
+import { getPaymentRefunds, isConfirmedRefund } from "./refund.rules.js";
 import { toNumber } from "./order.mapper.js";
 
 export const toSeriesPoint = (row) => ({
@@ -102,6 +103,12 @@ export const toAdminOrderRow = (order) => {
 
 export const toAdminTransactionRow = (payment) => {
     const ord = payment.order;
+    const confirmedRefunds = getPaymentRefunds(payment).filter(isConfirmedRefund);
+    const refundAmount = confirmedRefunds.reduce(
+        (s, r) => s + (toNumber(r.approvedAmount ?? r.amount) ?? 0),
+        0
+    );
+    const latestRefund = confirmedRefunds[0] || null;
     return {
         id: payment.id,
         transactionCode: payment.transactionId || `GD-${payment.id}`,
@@ -113,7 +120,7 @@ export const toAdminTransactionRow = (payment) => {
         amount: toNumber(payment.amount) ?? 0,
         status: payment.status,
         createdAt: (payment.paidAt || payment.confirmedAt || ord?.createdAt)?.toISOString?.() ?? null,
-        refundAmount: payment.refund ? toNumber(payment.refund.amount) ?? 0 : 0,
-        refundedAt: payment.refund?.refundedAt?.toISOString?.() ?? null
+        refundAmount,
+        refundedAt: latestRefund?.refundedAt?.toISOString?.() ?? null
     };
 };

@@ -1,18 +1,29 @@
 import { toIso, toNumber, toPage, toPaymentInfo, toRefundInfo } from "./order.mapper.js";
 import { PAYMENT_METHOD } from "./order.rules.js";
-import { buildSepayQrUrl } from "./payment.sepay.js";
+import { buildSepayQrUrl, getSepayConfig } from "./payment.sepay.js";
+import { getPaymentRefunds, isConfirmedRefund } from "./refund.rules.js";
 
 // Kết quả của POST /payments
 export const toPaymentResult = (payment, order, paymentUrl) => {
     const orderId = order?.id ?? payment?.orderId;
     const amount = payment?.amount ?? order?.totalAmount;
     const qrUrl = (orderId && amount) ? buildSepayQrUrl(orderId, amount) : null;
+    const { bankName, accountNumber, accountName } = getSepayConfig();
     return {
         payment: toPaymentInfo(payment),
         order: { id: order?.id, status: order?.status },
         ...(paymentUrl && { paymentUrl }),
         qrUrl,
-        qrCodeUrl: payment?.qrCodeUrl || qrUrl
+        qrCodeUrl: payment?.qrCodeUrl || qrUrl,
+        ...(payment?.expiresAt && { expiresAt: toIso(payment.expiresAt) }),
+        ...(orderId && {
+            bankInfo: {
+                bankName,
+                accountNumber,
+                accountName,
+                transferContent: `DH${orderId}`
+            }
+        })
     };
 };
 
@@ -63,20 +74,25 @@ export const toPaymentStatus = (payment, now = new Date()) => {
 };
 
 // Một dòng trong danh sách giao dịch của quản trị viên
-export const toTransactionResponse = (payment) => ({
-    ...toPaymentInfo(payment),
-    order: payment.order
-        ? {
-              id: payment.order.id,
-              status: payment.order.status,
-              totalAmount: toNumber(payment.order.totalAmount),
-              createdAt: toIso(payment.order.createdAt),
-              shop: payment.order.shop
-                  ? { id: payment.order.shop.id, name: payment.order.shop.name }
-                  : null
-          }
-        : null,
-    refund: toRefundInfo(payment.refund)
-});
+export const toTransactionResponse = (payment) => {
+    const refunds = getPaymentRefunds(payment);
+    const primaryRefund = refunds.find(isConfirmedRefund) || refunds[0] || null;
+    return {
+        ...toPaymentInfo(payment),
+        order: payment.order
+            ? {
+                  id: payment.order.id,
+                  status: payment.order.status,
+                  totalAmount: toNumber(payment.order.totalAmount),
+                  createdAt: toIso(payment.order.createdAt),
+                  shop: payment.order.shop
+                      ? { id: payment.order.shop.id, name: payment.order.shop.name }
+                      : null
+              }
+            : null,
+        refund: toRefundInfo(primaryRefund),
+        refunds: refunds.map(toRefundInfo)
+    };
+};
 
 export { toPage };

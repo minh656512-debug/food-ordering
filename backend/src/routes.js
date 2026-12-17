@@ -35,7 +35,11 @@ import paymentRoutes, {
     adminTransactionRoutes
 } from "./modules/order/payment.routes.js";
 
-import refundRoutes from "./modules/order/refund.routes.js";
+import refundRoutes, {
+    adminRefundRoutes,
+    refundRoutes as refundPublicRoutes,
+    sellerRefundRoutes
+} from "./modules/order/refund.routes.js";
 
 import shopStatisticRoutes, {
     adminStatisticRoutes,
@@ -77,15 +81,18 @@ router.use("/orders", orderRoutes);
 router.use("/orders", refundRoutes);
 
 router.use("/seller/orders", sellerOrderRoutes);
+router.use("/seller/refunds", sellerRefundRoutes);
 router.use("/seller/revenue", sellerRevenueRoutes);
 router.use("/seller/promotions", sellerPromotionRoutes);
 router.use("/seller/reviews", sellerReviewRoutes);
 
 router.use("/payments", paymentRoutes);
+router.use("/refunds", refundPublicRoutes);
 
 router.use("/shops", shopStatisticRoutes);
 
 router.use("/admin/orders", adminOrderRoutes);
+router.use("/admin/refunds", adminRefundRoutes);
 router.use("/admin/transactions", adminTransactionRoutes);
 router.use("/admin/statistics", adminStatisticRoutes);
 router.use("/admin/promotions", adminPromotionRoutes);

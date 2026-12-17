@@ -34,8 +34,15 @@ export const buildRevenueWhere = ({ shopId, from, to } = {}) => {
     return { sql, params };
 };
 
-const STORE_COMMISSIONABLE_SQL =
-    "GREATEST(0, CASE WHEN COALESCE(o.TamTinhMonAn, 0) > 0 THEN o.TamTinhMonAn - COALESCE(o.GiamGiaCuaHang, 0) ELSE o.TongTien + COALESCE(o.GiamGiaSan, 0) - COALESCE(o.PhiGiaoHang, 0) END)";
+const ORDER_CONFIRMED_REFUND_AMOUNT_SQL =
+    "(SELECT COALESCE(SUM(COALESCE(NULLIF(ht.SoTienDuyet, 0), ht.SoTien)), 0) FROM HOAN_TIEN ht JOIN THANH_TOAN ht_pay ON ht_pay.MaThanhToan = ht.THANH_TOANMaThanhToan WHERE ht_pay.DON_HANGMaDonHang = o.MaDonHang AND ht.TrangThai = 'REFUNDED')";
+const ORDER_NET_TOTAL_SQL = `GREATEST(0, o.TongTien - ${ORDER_CONFIRMED_REFUND_AMOUNT_SQL})`;
+
+const STORE_CONFIRMED_REFUND_COMM_BASE_SQL =
+    "(SELECT COALESCE(SUM(CASE WHEN COALESCE(ht.DoanhThuMonHoanTinhHoaHong, 0) > 0 THEN ht.DoanhThuMonHoanTinhHoaHong WHEN COALESCE(ht.TienMonHoan, 0) > 0 THEN ht.TienMonHoan ELSE COALESCE(NULLIF(ht.SoTienDuyet, 0), ht.SoTien) END), 0) FROM HOAN_TIEN ht JOIN THANH_TOAN ht_pay ON ht_pay.MaThanhToan = ht.THANH_TOANMaThanhToan WHERE ht_pay.DON_HANGMaDonHang = o.MaDonHang AND ht.TrangThai = 'REFUNDED' AND (ht.CUA_HANGMaCuaHang IS NULL OR ht.CUA_HANGMaCuaHang = o.CUA_HANGMaCuaHang))";
+const STORE_CONFIRMED_REFUND_FOOD_SQL =
+    "(SELECT COALESCE(SUM(CASE WHEN COALESCE(ht.TienMonHoan, 0) > 0 THEN ht.TienMonHoan ELSE COALESCE(NULLIF(ht.SoTienDuyet, 0), ht.SoTien) END), 0) FROM HOAN_TIEN ht JOIN THANH_TOAN ht_pay ON ht_pay.MaThanhToan = ht.THANH_TOANMaThanhToan WHERE ht_pay.DON_HANGMaDonHang = o.MaDonHang AND ht.TrangThai = 'REFUNDED' AND (ht.CUA_HANGMaCuaHang IS NULL OR ht.CUA_HANGMaCuaHang = o.CUA_HANGMaCuaHang))";
+const STORE_COMMISSIONABLE_SQL = `GREATEST(0, (CASE WHEN COALESCE(o.TamTinhMonAn, 0) > 0 THEN o.TamTinhMonAn - COALESCE(o.GiamGiaCuaHang, 0) ELSE o.TongTien + COALESCE(o.GiamGiaSan, 0) - COALESCE(o.PhiGiaoHang, 0) END) - ${STORE_CONFIRMED_REFUND_COMM_BASE_SQL})`;
 const STORE_COMMISSION_SQL = `ROUND(${STORE_COMMISSIONABLE_SQL} * COALESCE(o.TyLeHoaHong, 3.00) / 100)`;
 const STORE_NET_REVENUE_SQL = `GREATEST(0, ${STORE_COMMISSIONABLE_SQL} - ${STORE_COMMISSION_SQL} - COALESCE(o.PhiDichVu, 0))`;
 
@@ -43,9 +50,11 @@ const STORE_NET_REVENUE_SQL = `GREATEST(0, ${STORE_COMMISSIONABLE_SQL} - ${STORE
 // Khi lọc theo shopId (doanh thu cửa hàng), tính tiền thực nhận của cửa hàng (không bị trừ voucher sàn).
 export const findRevenueSeries = (filters, groupBy, db = prisma) => {
     const { sql, params } = buildRevenueWhere(filters);
-    const revenueExpr = filters?.shopId ? STORE_NET_REVENUE_SQL : "o.TongTien";
+    const revenueExpr = filters?.shopId
+        ? `COALESCE(SUM(${STORE_NET_REVENUE_SQL}), 0)`
+        : `GREATEST(0, COALESCE(SUM(o.TongTien), 0) - COALESCE(SUM(LEAST(o.TongTien, ${ORDER_CONFIRMED_REFUND_AMOUNT_SQL})), 0))`;
     return db.$queryRawUnsafe(
-        `SELECT ${PERIOD_SQL[groupBy]} AS period, COALESCE(SUM(${revenueExpr}), 0) AS revenue, COUNT(*) AS orders
+        `SELECT ${PERIOD_SQL[groupBy]} AS period, ${revenueExpr} AS revenue, COUNT(*) AS orders
          FROM DON_HANG o WHERE ${sql} GROUP BY period ORDER BY period ASC`,
         ...params
     );
@@ -55,7 +64,7 @@ export const findRevenueSeries = (filters, groupBy, db = prisma) => {
 export const findRevenueTotals = async (filters, db = prisma) => {
     const { sql, params } = buildRevenueWhere(filters);
     const rows = await db.$queryRawUnsafe(
-        `SELECT COALESCE(SUM(o.TongTien), 0) AS revenue, COUNT(*) AS orders FROM DON_HANG o WHERE ${sql}`,
+        `SELECT GREATEST(0, COALESCE(SUM(o.TongTien), 0) - COALESCE(SUM(LEAST(o.TongTien, ${ORDER_CONFIRMED_REFUND_AMOUNT_SQL})), 0)) AS revenue, COUNT(*) AS orders FROM DON_HANG o WHERE ${sql}`,
         ...params
     );
     return rows[0];
@@ -83,7 +92,7 @@ export const findTopShops = (filters, limit, db = prisma) => {
     const { sql, params } = buildRevenueWhere(filters);
     return db.$queryRawUnsafe(
         `SELECT s.MaCuaHang AS shopId, s.TenCuaHang AS name,
-                COALESCE(SUM(o.TongTien), 0) AS revenue, COUNT(*) AS orders
+                COALESCE(SUM(${ORDER_NET_TOTAL_SQL}), 0) AS revenue, COUNT(*) AS orders
          FROM DON_HANG o JOIN CUA_HANG s ON s.MaCuaHang = o.CUA_HANGMaCuaHang
          WHERE ${sql}
          GROUP BY s.MaCuaHang, s.TenCuaHang
@@ -149,28 +158,71 @@ export const findDailyOrderBreakdown = (filters, db = prisma) => {
     );
 };
 
-// Tổng hợp chi phí voucher cửa hàng tài trợ, hoa hồng sàn 3% & doanh thu món ăn của cửa hàng
+// Tổng hợp chi phí voucher cửa hàng tài trợ, hoa hồng sàn 3% & doanh thu món ăn của cửa hàng (đã trừ hoàn tiền REFUNDED)
 export const findShopVoucherCostBreakdown = async (filters, db = prisma) => {
     const { sql, params } = buildRevenueWhere(filters);
-    const rows = await db.$queryRawUnsafe(
-        `SELECT
-            COALESCE(SUM(CASE WHEN COALESCE(o.TamTinhMonAn, 0) > 0 THEN o.TamTinhMonAn ELSE (o.TongTien + COALESCE(o.TongGiamGia, 0) - COALESCE(o.PhiGiaoHang, 0)) END), 0) AS grossFoodRevenue,
-            COALESCE(SUM(COALESCE(o.GiamGiaCuaHang, 0)), 0) AS storeDiscountCost,
-            COALESCE(SUM(${STORE_COMMISSIONABLE_SQL}), 0) AS commissionableRevenue,
-            COALESCE(SUM(${STORE_COMMISSION_SQL}), 0) AS platformCommission,
-            COALESCE(SUM(${STORE_NET_REVENUE_SQL}), 0) AS storeNetRevenue
-         FROM DON_HANG o
-         WHERE ${sql}`,
-        ...params
-    );
+    const { sql: shopDateSql, params: shopDateParams } = buildShopDateWhere(filters);
+    const [rows, refundRows] = await Promise.all([
+        db.$queryRawUnsafe(
+            `SELECT
+                COALESCE(SUM(GREATEST(0, (CASE WHEN COALESCE(o.TamTinhMonAn, 0) > 0 THEN o.TamTinhMonAn ELSE (o.TongTien + COALESCE(o.TongGiamGia, 0) - COALESCE(o.PhiGiaoHang, 0)) END) - ${STORE_CONFIRMED_REFUND_FOOD_SQL})), 0) AS grossFoodRevenue,
+                COALESCE(SUM(COALESCE(o.GiamGiaCuaHang, 0)), 0) AS storeDiscountCost,
+                COALESCE(SUM(${STORE_COMMISSIONABLE_SQL}), 0) AS commissionableRevenue,
+                COALESCE(SUM(${STORE_COMMISSION_SQL}), 0) AS platformCommission,
+                COALESCE(SUM(${STORE_NET_REVENUE_SQL}), 0) AS storeNetRevenue
+             FROM DON_HANG o
+             WHERE ${sql}`,
+            ...params
+        ),
+        db
+            .$queryRawUnsafe(
+                `SELECT
+                    COALESCE(SUM(COALESCE(NULLIF(r.SoTienDuyet, 0), r.SoTien)), 0) AS refundedAmount,
+                    COALESCE(SUM(COALESCE(r.TienCuaHangPhaiHoan, 0)), 0) AS storeRefundedAmount,
+                    COALESCE(SUM(COALESCE(r.HoaHongDieuChinh, 0)), 0) AS commissionAdjusted,
+                    COUNT(*) AS refundCount
+                 FROM HOAN_TIEN r
+                 JOIN THANH_TOAN t ON t.MaThanhToan = r.THANH_TOANMaThanhToan
+                 JOIN DON_HANG o ON o.MaDonHang = t.DON_HANGMaDonHang
+                 WHERE r.TrangThai = 'REFUNDED' AND ${shopDateSql}`,
+                ...shopDateParams
+            )
+            .catch(() => [])
+    ]);
     const r = rows?.[0] || {};
+    const rf = refundRows?.[0] || {};
     return {
         grossFoodRevenue: Number(r.grossFoodRevenue ?? 0),
         storeDiscountCost: Number(r.storeDiscountCost ?? 0),
         commissionableRevenue: Number(r.commissionableRevenue ?? 0),
         platformCommission: Number(r.platformCommission ?? 0),
-        storeNetRevenue: Number(r.storeNetRevenue ?? 0)
+        storeNetRevenue: Number(r.storeNetRevenue ?? 0),
+        refundedAmount: Number(rf.refundedAmount ?? 0),
+        storeRefundedAmount: Number(rf.storeRefundedAmount ?? 0),
+        commissionAdjusted: Number(rf.commissionAdjusted ?? 0),
+        refundCount: Number(rf.refundCount ?? 0)
     };
+};
+
+// Lấy danh sách hoàn tiền một phần đã xác nhận REFUNDED để điều chỉnh thống kê món bán chạy nhất của cửa hàng
+export const findShopConfirmedPartialRefunds = async (filters, db = prisma) => {
+    const { sql, params } = buildRevenueWhere(filters);
+    const rows = await db
+        .$queryRawUnsafe(
+            `SELECT o.MaDonHang AS orderId,
+                    r.DanhSachMonHoan AS refundItemsJson,
+                    COALESCE(NULLIF(r.TienMonHoan, 0), COALESCE(NULLIF(r.SoTienDuyet, 0), r.SoTien)) AS refundFoodAmount,
+                    o.TamTinhMonAn AS orderFoodSubtotal
+             FROM HOAN_TIEN r
+             JOIN THANH_TOAN t ON t.MaThanhToan = r.THANH_TOANMaThanhToan
+             JOIN DON_HANG o ON o.MaDonHang = t.DON_HANGMaDonHang
+             WHERE r.TrangThai = 'REFUNDED'
+               AND (r.CUA_HANGMaCuaHang IS NULL OR r.CUA_HANGMaCuaHang = o.CUA_HANGMaCuaHang)
+               AND ${sql}`,
+            ...params
+        )
+        .catch(() => []);
+    return Array.isArray(rows) ? rows : [];
 };
 
 // Tổng hợp chi phí tài trợ voucher toàn hệ thống cho Admin (bọc an toàn khi chạy với mock cũ)
@@ -236,7 +288,13 @@ export const findShopOrdersForExport = ({ shopId, from, to }, db = prisma) => {
             items: { select: { quantity: true, price: true } },
             payments: {
                 orderBy: { id: "desc" },
-                select: { id: true, method: true, status: true, amount: true }
+                select: {
+                    id: true,
+                    method: true,
+                    status: true,
+                    amount: true,
+                    refunds: { where: { status: "REFUNDED" }, orderBy: { id: "desc" } }
+                }
             }
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }]
@@ -255,7 +313,11 @@ export const countOrdersByStatus = (db = prisma) =>
     db.order.groupBy({ by: ["status"], _count: { _all: true } });
 
 export const sumRefunds = (db = prisma) =>
-    db.refund.aggregate({ _sum: { amount: true }, _count: { _all: true } });
+    db.refund.aggregate({
+        where: { status: "REFUNDED" },
+        _sum: { amount: true },
+        _count: { _all: true }
+    });
 
 // ---- Truy vấn mở rộng cho Thống kê hệ thống Admin ----
 
@@ -277,9 +339,9 @@ export const findSystemRevenueBreakdown = async ({ from, to } = {}, db = prisma)
     const { sql: dateSql, params: dateParams } = buildSystemOrderDateWhere({ from, to }, "o");
     const rows = await db.$queryRawUnsafe(
         `SELECT
-            COALESCE(SUM(CASE WHEN o.TrangThai = ? AND EXISTS (SELECT 1 FROM THANH_TOAN t WHERE t.DON_HANGMaDonHang = o.MaDonHang AND t.TrangThai = ?) THEN o.TongTien ELSE 0 END), 0) AS netRevenue,
+            COALESCE(SUM(CASE WHEN o.TrangThai = ? AND EXISTS (SELECT 1 FROM THANH_TOAN t WHERE t.DON_HANGMaDonHang = o.MaDonHang AND t.TrangThai = ?) THEN ${ORDER_NET_TOTAL_SQL} ELSE 0 END), 0) AS netRevenue,
             COALESCE(SUM(CASE WHEN o.TrangThai = ? AND EXISTS (SELECT 1 FROM THANH_TOAN t WHERE t.DON_HANGMaDonHang = o.MaDonHang AND t.TrangThai = ?) THEN 1 ELSE 0 END), 0) AS completedPaidOrders,
-            COALESCE(SUM(CASE WHEN o.TrangThai NOT IN (?, ?) AND EXISTS (SELECT 1 FROM THANH_TOAN t WHERE t.DON_HANGMaDonHang = o.MaDonHang AND t.TrangThai = ?) THEN o.TongTien ELSE 0 END), 0) AS paidRevenue
+            COALESCE(SUM(CASE WHEN o.TrangThai NOT IN (?, ?) AND EXISTS (SELECT 1 FROM THANH_TOAN t WHERE t.DON_HANGMaDonHang = o.MaDonHang AND t.TrangThai = ?) THEN ${ORDER_NET_TOTAL_SQL} ELSE 0 END), 0) AS paidRevenue
          FROM DON_HANG o
          WHERE ${dateSql}`,
         ORDER_STATUS.COMPLETED,
@@ -293,11 +355,11 @@ export const findSystemRevenueBreakdown = async ({ from, to } = {}, db = prisma)
     );
 
     const refundRows = await db.$queryRawUnsafe(
-        `SELECT COALESCE(SUM(r.SoTien), 0) AS totalRefunded, COUNT(*) AS refundCount
+        `SELECT COALESCE(SUM(COALESCE(NULLIF(r.SoTienDuyet, 0), r.SoTien)), 0) AS totalRefunded, COUNT(*) AS refundCount
          FROM HOAN_TIEN r
          JOIN THANH_TOAN t ON t.MaThanhToan = r.THANH_TOANMaThanhToan
          JOIN DON_HANG o ON o.MaDonHang = t.DON_HANGMaDonHang
-         WHERE ${dateSql}`,
+         WHERE r.TrangThai = 'REFUNDED' AND ${dateSql}`,
         ...dateParams
     );
 
@@ -320,7 +382,7 @@ export const findSystemDailyBreakdown = async ({ from, to } = {}, db = prisma) =
                     COUNT(*) AS totalOrders,
                     COALESCE(SUM(CASE WHEN o.TrangThai = ? THEN 1 ELSE 0 END), 0) AS completedOrders,
                     COALESCE(SUM(CASE WHEN o.TrangThai IN (?, ?) THEN 1 ELSE 0 END), 0) AS cancelledOrders,
-                    COALESCE(SUM(CASE WHEN o.TrangThai = ? AND EXISTS (SELECT 1 FROM THANH_TOAN t WHERE t.DON_HANGMaDonHang = o.MaDonHang AND t.TrangThai = ?) THEN o.TongTien ELSE 0 END), 0) AS netRevenue
+                    COALESCE(SUM(CASE WHEN o.TrangThai = ? AND EXISTS (SELECT 1 FROM THANH_TOAN t WHERE t.DON_HANGMaDonHang = o.MaDonHang AND t.TrangThai = ?) THEN ${ORDER_NET_TOTAL_SQL} ELSE 0 END), 0) AS netRevenue
              FROM DON_HANG o
              WHERE ${dateSql}
              GROUP BY period
@@ -334,11 +396,11 @@ export const findSystemDailyBreakdown = async ({ from, to } = {}, db = prisma) =
         ),
         db.$queryRawUnsafe(
             `SELECT DATE_FORMAT(o.NgayDat, '%Y-%m-%d') AS period,
-                    COALESCE(SUM(r.SoTien), 0) AS refundedAmount
+                    COALESCE(SUM(COALESCE(NULLIF(r.SoTienDuyet, 0), r.SoTien)), 0) AS refundedAmount
              FROM HOAN_TIEN r
              JOIN THANH_TOAN t ON t.MaThanhToan = r.THANH_TOANMaThanhToan
              JOIN DON_HANG o ON o.MaDonHang = t.DON_HANGMaDonHang
-             WHERE ${dateSql}
+             WHERE r.TrangThai = 'REFUNDED' AND ${dateSql}
              GROUP BY period`,
             ...dateParams
         )
@@ -389,7 +451,7 @@ export const findSystemPaymentStats = async ({ from, to } = {}, db = prisma) => 
             `SELECT t.PhuongThuc AS method,
                     COUNT(*) AS totalCount,
                     COALESCE(SUM(t.SoTien), 0) AS totalAmount,
-                    COALESCE(SUM(CASE WHEN t.TrangThai = ? THEN t.SoTien ELSE 0 END), 0) AS paidAmount,
+                    COALESCE(SUM(CASE WHEN t.TrangThai = ? THEN GREATEST(0, t.SoTien - ${ORDER_CONFIRMED_REFUND_AMOUNT_SQL}) ELSE 0 END), 0) AS paidAmount,
                     COALESCE(SUM(CASE WHEN t.TrangThai = ? THEN 1 ELSE 0 END), 0) AS paidCount
              FROM THANH_TOAN t
              JOIN DON_HANG o ON o.MaDonHang = t.DON_HANGMaDonHang
@@ -506,7 +568,7 @@ export const findTopStoresDetailed = async (
              SELECT o.CUA_HANGMaCuaHang AS shopId,
                     COUNT(*) AS totalOrders,
                     COALESCE(SUM(CASE WHEN o.TrangThai = ? THEN 1 ELSE 0 END), 0) AS completedOrders,
-                    COALESCE(SUM(CASE WHEN o.TrangThai = ? AND EXISTS (SELECT 1 FROM THANH_TOAN t WHERE t.DON_HANGMaDonHang = o.MaDonHang AND t.TrangThai = ?) THEN o.TongTien ELSE 0 END), 0) AS revenue
+                    COALESCE(SUM(CASE WHEN o.TrangThai = ? AND EXISTS (SELECT 1 FROM THANH_TOAN t WHERE t.DON_HANGMaDonHang = o.MaDonHang AND t.TrangThai = ?) THEN ${ORDER_NET_TOTAL_SQL} ELSE 0 END), 0) AS revenue
              FROM DON_HANG o
              WHERE ${dateSql}
              GROUP BY o.CUA_HANGMaCuaHang
@@ -594,7 +656,7 @@ export const findSystemOrdersForExport = ({ from, to } = {}, db = prisma) => {
             items: { select: { quantity: true, price: true } },
             payments: {
                 orderBy: { id: "desc" },
-                include: { refund: true }
+                include: { refunds: { orderBy: { id: "desc" } } }
             }
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }]
@@ -634,7 +696,7 @@ export const findSystemOrdersForCommission = (
             items: { select: { quantity: true, price: true } },
             payments: {
                 orderBy: { id: "desc" },
-                include: { refund: true }
+                include: { refunds: { orderBy: { id: "desc" } } }
             }
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }]
@@ -676,7 +738,7 @@ export const findSystemTransactionsPage = async (
         db.payment.findMany({
             where,
             include: {
-                refund: true,
+                refunds: { orderBy: { id: "desc" } },
                 order: {
                     select: {
                         id: true,
@@ -712,7 +774,7 @@ export const findSystemTransactionsForExport = ({ from, to } = {}, db = prisma) 
     return db.payment.findMany({
         where,
         include: {
-            refund: true,
+            refunds: { orderBy: { id: "desc" } },
             order: {
                 select: {
                     id: true,

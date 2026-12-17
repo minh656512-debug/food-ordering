@@ -8,6 +8,7 @@ import {
   ReceiptText,
   MessageSquare,
   Ticket,
+  Undo2,
 } from 'lucide-react';
 import Sidebar from '../components/layout/Sidebar';
 
@@ -18,6 +19,7 @@ const adminLinks = [
   { to: '/admin/categories', label: 'Quản lý danh mục', Icon: Layers },
   { to: '/admin/promotions', label: 'Quản lý khuyến mãi', Icon: Ticket },
   { to: '/admin/reviews', label: 'Quản lý đánh giá', Icon: MessageSquare },
+  { to: '/admin/refunds', label: 'Quản lý hoàn tiền', Icon: Undo2 },
   { to: '/admin/transactions', label: 'Giám sát đơn & giao dịch', Icon: ReceiptText },
 ];
 

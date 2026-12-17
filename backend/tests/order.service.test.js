@@ -309,6 +309,61 @@ test("thanh toán: không thanh toán được đơn của người khác", asyn
     );
 });
 
+test("thanh toán SePay: cho phép mở lại mã QR nhiều lần khi đơn PENDING/UNPAID và chặn sau khi hủy hoặc đã trả", async () => {
+    const order = await place({ paymentMethod: "SEPAY" });
+    assert.equal(order.status, "PENDING");
+    assert.equal(order.payment.status, "UNPAID");
+
+    const beforeFirst = Date.now();
+    const first = await paymentService.createPayment(CUSTOMER, {
+        orderId: order.id,
+        method: "SEPAY"
+    });
+    assert.equal(first.payment.status, "UNPAID");
+    assert.match(first.qrUrl, new RegExp(`https://qr\\.sepay\\.vn/img\\?.*des=DH${order.id}`));
+    assert.equal(first.bankInfo.transferContent, `DH${order.id}`);
+    assert.ok(first.bankInfo.accountNumber);
+    assert.ok(first.bankInfo.bankName);
+    assert.ok(first.bankInfo.accountName);
+    assert.ok(first.expiresAt);
+    const firstDiffMs = new Date(first.expiresAt).getTime() - beforeFirst;
+    assert.ok(firstDiffMs >= 4 * 60 * 1000 && firstDiffMs <= 6 * 60 * 1000);
+
+    const beforeSecond = Date.now();
+    const second = await paymentService.createPayment(CUSTOMER, {
+        orderId: order.id,
+        method: "SEPAY"
+    });
+    assert.equal(second.payment.status, "UNPAID");
+    assert.notEqual(second.payment.transactionId, first.payment.transactionId);
+    assert.equal(second.qrUrl, first.qrUrl);
+    assert.deepEqual(second.bankInfo, first.bankInfo);
+    assert.ok(second.expiresAt);
+    const secondDiffMs = new Date(second.expiresAt).getTime() - beforeSecond;
+    assert.ok(secondDiffMs >= 4 * 60 * 1000 && secondDiffMs <= 6 * 60 * 1000);
+
+    await paymentService.confirmMomoScanSuccess(CUSTOMER, second.payment.id, order.totalAmount);
+    await rejectsWith(
+        paymentService.createPayment(CUSTOMER, {
+            orderId: order.id,
+            method: "SEPAY"
+        }),
+        409,
+        "ALREADY_PAID"
+    );
+
+    const cancelledOrder = await place({ paymentMethod: "SEPAY" });
+    await orderService.cancelOrder(CUSTOMER, cancelledOrder.id);
+    await rejectsWith(
+        paymentService.createPayment(CUSTOMER, {
+            orderId: cancelledOrder.id,
+            method: "SEPAY"
+        }),
+        409,
+        "ORDER_NOT_PAYABLE"
+    );
+});
+
 test("thanh toán VNPay: trả paymentUrl có chữ ký, IPN hợp lệ đổi sang PAID, IPN lặp lại trả mã 02", async () => {
     const order = await place({ paymentMethod: "VNPAY" });
     const result = await paymentService.createPayment(

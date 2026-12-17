@@ -1,9 +1,17 @@
+import { PAYMENT_STATUS } from "../../common/constants/paymentStatus.js";
+import { REFUND_REASON_LABELS } from "../../common/constants/refundStatus.js";
 import { buildSepayQrUrl } from "./payment.sepay.js";
+import {
+    getOrderRefunds,
+    getPaymentRefunds,
+    isActiveRefund,
+    isConfirmedRefund
+} from "./refund.rules.js";
 
 // Mapper của module order: quyết định dữ liệu trả về, không bao giờ trả thẳng bản ghi Prisma.
 // Decimal -> Number, Date -> chuỗi ISO.
 
-export const toIso = (date) => (date ? date.toISOString() : null);
+export const toIso = (date) => (date ? (date instanceof Date ? date.toISOString() : new Date(date).toISOString()) : null);
 export const toNumber = (value) => (value === null || value === undefined ? null : Number(value));
 
 export const toPaymentInfo = (payment) =>
@@ -23,11 +31,97 @@ export const toRefundInfo = (refund) =>
     refund
         ? {
               id: refund.id,
+              refundCode: refund.refundCode || `RF-${String(refund.id).padStart(6, "0")}`,
+              status: refund.status || "REFUNDED",
               amount: toNumber(refund.amount),
+              requestedAmount: toNumber(refund.requestedAmount) ?? toNumber(refund.amount),
+              approvedAmount: toNumber(refund.approvedAmount) ?? toNumber(refund.amount),
+              reasonCode: refund.reasonCode ?? null,
+              reasonLabel: refund.reasonCode
+                  ? REFUND_REASON_LABELS[refund.reasonCode] || refund.reason
+                  : refund.reason,
               reason: refund.reason,
-              refundedAt: toIso(refund.refundedAt)
+              description: refund.description ?? null,
+              storeNote: refund.storeNote ?? null,
+              adminNote: refund.adminNote ?? null,
+              commissionAdjustment: toNumber(refund.commissionAdjustment) ?? 0,
+              storeRefundAmount: toNumber(refund.storeRefundAmount) ?? 0,
+              settlementMode: refund.settlementMode || "SETTLED_97_3",
+              transferredAmount: toNumber(refund.transferredAmount),
+              transferBankName: refund.transferBankName ?? null,
+              transferTransactionCode: refund.transferTransactionCode ?? null,
+              transferredAt: toIso(refund.transferredAt),
+              transferReceiptImage: refund.transferReceiptImage ?? null,
+              refundedAt: toIso(refund.refundedAt),
+              createdAt: toIso(refund.createdAt) || toIso(refund.refundedAt),
+              shopId: refund.shopId ?? null,
+              shopName: refund.shop?.name ?? null,
+              histories: Array.isArray(refund.histories)
+                  ? refund.histories.map((h) => ({
+                        id: h.id,
+                        fromStatus: h.fromStatus ?? null,
+                        toStatus: h.toStatus,
+                        action: h.action,
+                        actorRole: h.actorRole,
+                        actorName: h.actorName ?? null,
+                        note: h.note ?? null,
+                        createdAt: toIso(h.createdAt)
+                    }))
+                  : []
           }
         : null;
+
+const buildRefundSummary = (order, payment) => {
+    const refunds = getOrderRefunds({
+        refunds: order?.refunds,
+        payments: payment ? [payment] : order?.payments
+    });
+    const paidAmount = payment && (payment.status === PAYMENT_STATUS.PAID || payment.status === PAYMENT_STATUS.REFUNDED)
+        ? Math.max(0, Number(payment.amount ?? order?.totalAmount ?? 0))
+        : 0;
+    const totalRefundedAmount = refunds
+        .filter(isConfirmedRefund)
+        .reduce((sum, r) => sum + Math.max(0, Number(r.approvedAmount || r.amount || 0)), 0);
+    const activeRequests = refunds.filter(isActiveRefund);
+    const activeLockedAmount = activeRequests.reduce(
+        (sum, r) => sum + Math.max(0, Number(r.requestedAmount || r.amount || 0)),
+        0
+    );
+    const shopIds = new Set(
+        (order?.items || [])
+            .map((it) => it?.dish?.shopId ?? it?.dish?.shop?.id)
+            .filter(Boolean)
+            .map(Number)
+    );
+    if (shopIds.size === 0 && order?.shopId) {
+        shopIds.add(Number(order.shopId));
+    }
+    const activeShopIds = new Set(
+        activeRequests.map((r) => Number(r.shopId)).filter(Boolean)
+    );
+    const hasShopWithoutActive =
+        shopIds.size > 1
+            ? [...shopIds].some((sid) => !activeShopIds.has(sid))
+            : activeRequests.length === 0;
+
+    const remainingRefundableAmount = Math.max(0, paidAmount - totalRefundedAmount);
+    const canRequestRefund =
+        paidAmount > 0 &&
+        remainingRefundableAmount > 0 &&
+        payment?.status !== PAYMENT_STATUS.REFUNDED &&
+        hasShopWithoutActive;
+    const latestRefund = refunds[0] || null;
+    return {
+        totalPaidAmount: paidAmount,
+        totalRefundedAmount,
+        activeLockedAmount,
+        remainingRefundableAmount,
+        activeRefundCount: activeRequests.length,
+        canRequestRefund,
+        latestRefundStatus: latestRefund?.status ?? null,
+        latestRefundCode: latestRefund?.refundCode ?? null
+    };
+};
 
 export const toOrderItemResponse = (item) => ({
     id: item.id,
@@ -134,7 +228,13 @@ export const toOrderResponse = (order, voucherData = null, viewerRole = null) =>
         payment: toPaymentInfo(payment),
         paymentStatus: payment?.status ?? null,
         paymentMethod: payment?.method ?? null,
-        refund: toRefundInfo(payment?.refund),
+        refund: toRefundInfo(
+            getOrderRefunds({ refunds: order.refunds, payments: order.payments })[0] ??
+                getPaymentRefunds(payment)[0] ??
+                null
+        ),
+        refunds: getOrderRefunds({ refunds: order.refunds, payments: order.payments }).map(toRefundInfo),
+        refundSummary: buildRefundSummary(order, payment),
         qrUrl: (order.id && order.totalAmount) ? buildSepayQrUrl(order.id, order.totalAmount) : null
     };
 };
@@ -142,6 +242,7 @@ export const toOrderResponse = (order, voucherData = null, viewerRole = null) =>
 // Bản gọn cho danh sách
 export const toOrderSummary = (order) => {
     const payment = order.payments?.[0] ?? null;
+    const refundSummary = buildRefundSummary(order, payment);
     return {
         id: order.id,
         status: order.status,
@@ -155,7 +256,8 @@ export const toOrderSummary = (order) => {
         itemCount: (order.items ?? []).reduce((sum, item) => sum + item.quantity, 0),
         itemNames: (order.items ?? []).map((item) => item.dish?.name).filter(Boolean),
         paymentMethod: payment?.method ?? null,
-        paymentStatus: payment?.status ?? null
+        paymentStatus: payment?.status ?? null,
+        refundSummary
     };
 };
 

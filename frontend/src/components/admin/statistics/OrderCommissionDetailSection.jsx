@@ -188,6 +188,11 @@ export default function OrderCommissionDetailSection({
                       >
                         {payMeta.label}
                       </span>
+                      {ord.paymentStatus === 'PAID' && Number(ord.refundedAmount || 0) > 0 && (
+                        <div className="mt-1 text-[11px] font-semibold text-rose-600 tabular-nums">
+                          Hoàn 1 phần: -{formatMoney(ord.refundedAmount)}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3">
                       <span

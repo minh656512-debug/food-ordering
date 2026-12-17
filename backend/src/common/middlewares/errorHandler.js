@@ -15,6 +15,17 @@ export const errorHandler = (err, req, res, next) => {
         return res.status(err.status).json(fail(err.message, err.errorCode, err.errors));
     }
 
+    // Lỗi upload Multer (vượt dung lượng, vượt số lượng tệp...)
+    if (err?.name === "MulterError") {
+        const message =
+            err.code === "LIMIT_FILE_SIZE"
+                ? "Dung lượng mỗi ảnh tối đa 5MB"
+                : err.code === "LIMIT_FILE_COUNT"
+                  ? "Chỉ được tải tối đa 5 ảnh mỗi lần"
+                  : "Tệp tải lên không hợp lệ";
+        return res.status(400).json(fail(message, "UPLOAD_ERROR"));
+    }
+
     // JSON gửi lên sai cú pháp (do express.json ném)
     if (err.type === "entity.parse.failed") {
         return res.status(400).json(fail("Dữ liệu JSON không hợp lệ", "INVALID_JSON"));

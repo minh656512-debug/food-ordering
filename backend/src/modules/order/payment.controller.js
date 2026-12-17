@@ -11,11 +11,13 @@ export const create = asyncHandler(async (req, res) => {
     const message =
         data.payment.status === "FAILED"
             ? "Thanh toán thất bại, bạn có thể thử lại"
-            : data.qrCodeUrl || data.payment.method === "MOMO"
-              ? "Đã tạo giao dịch thanh toán MoMo"
-              : data.paymentUrl
-                ? "Đã tạo liên kết thanh toán VNPay"
-                : "Thanh toán thành công";
+            : data.payment.method === "SEPAY" || data.payment.method === "VIETQR"
+              ? "Đã tạo mã QR thanh toán SePay"
+              : data.qrCodeUrl || data.payment.method === "MOMO"
+                ? "Đã tạo giao dịch thanh toán MoMo"
+                : data.paymentUrl
+                  ? "Đã tạo liên kết thanh toán VNPay"
+                  : "Thanh toán thành công";
     res.status(201).json(ok(data, message));
 });
 

@@ -11,7 +11,7 @@ import * as paymentMapper from "./payment.mapper.js";
 import * as paymentRepository from "./payment.repository.js";
 import * as momo from "./payment.momo.js";
 import * as vnpay from "./payment.vnpay.js";
-import { buildSepayQrUrl } from "./payment.sepay.js";
+import { buildSepayQrUrl, SEPAY_EXPIRE_MINUTES } from "./payment.sepay.js";
 import { refundIfPaid } from "./refund.service.js";
 
 const RETRYABLE = [PAYMENT_STATUS.UNPAID, PAYMENT_STATUS.FAILED];
@@ -84,16 +84,18 @@ export const createPayment = async (customerId, { orderId, method, simulate }, c
 
         if (method === PAYMENT_METHOD.SEPAY || method === PAYMENT_METHOD.VIETQR) {
             const qrUrl = buildSepayQrUrl(order.id, payment.amount);
+            const expiresAt = new Date(Date.now() + SEPAY_EXPIRE_MINUTES * 60 * 1000);
             const changed = await paymentRepository.updateIf(
                 payment.id,
                 RETRYABLE,
                 {
                     method,
-                    transactionId: `SEPAY-${payment.id}-${Date.now()}`,
+                    transactionId: `SEPAY-${payment.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
                     status: PAYMENT_STATUS.UNPAID,
                     paidAt: null,
                     payUrl: qrUrl,
-                    qrCodeUrl: qrUrl
+                    qrCodeUrl: qrUrl,
+                    expiresAt
                 },
                 tx
             );

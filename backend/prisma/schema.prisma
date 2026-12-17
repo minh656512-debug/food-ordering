@@ -29,6 +29,8 @@ model Account {
   seller         Seller?
   reviewReports  ReviewReport[]
   moderationLogs ReviewModerationLog[]
+  refundHistories RefundHistory[]
+  notifications  Notification[]
 
   @@map("TAI_KHOAN")
 }
@@ -50,6 +52,7 @@ model Customer {
   userVouchers   UserVoucher[]
   voucherUsages  VoucherUsage[]
   favoriteDishes FavoriteDish[]
+  refunds        Refund[]
 
   @@map("KHACH_HANG")
 }
@@ -89,6 +92,7 @@ model Shop {
   promotions      Promotion[]
   voucherUsages   VoucherUsage[]
   costAllocations OrderCostAllocation[]
+  refunds         Refund[]
 
   @@index([sellerId], map: "fk_cua_hang_nguoi_ban")
   @@index([name], map: "idx_cua_hang_ten")
@@ -336,6 +340,7 @@ model Order {
   storeReviews    StoreReview[]
   voucherUsages   VoucherUsage[]
   costAllocations OrderCostAllocation[]
+  refunds         Refund[]
 
   @@index([status], map: "idx_don_hang_trang_thai")
   @@index([shopId, status, createdAt], map: "idx_don_hang_cua_hang_ngay")
@@ -374,8 +379,8 @@ model Payment {
   confirmedBy     Int?      @map("NguoiXacNhan")
   confirmedAt     DateTime? @map("NgayXacNhan")
 
-  order  Order   @relation(fields: [orderId], references: [id])
-  refund Refund?
+  order   Order    @relation(fields: [orderId], references: [id])
+  refunds Refund[]
 
   @@index([orderId], map: "fk_thanh_toan_don_hang")
   @@index([status], map: "idx_thanh_toan_trang_thai")
@@ -383,15 +388,108 @@ model Payment {
 }
 
 model Refund {
-  id         Int      @id @default(autoincrement()) @map("MaHoanTien")
-  amount     Decimal  @map("SoTien") @db.Decimal(19, 0)
-  reason     String   @map("LyDo") @db.VarChar(255)
-  refundedAt DateTime @default(now()) @map("NgayHoanTien")
-  paymentId  Int      @unique(map: "uq_hoan_tien_thanh_toan") @map("THANH_TOANMaThanhToan")
+  id                          Int       @id @default(autoincrement()) @map("MaHoanTien")
+  refundCode                  String?   @unique(map: "uq_hoan_tien_ma_yeu_cau") @map("MaYeuCau") @db.VarChar(40)
+  amount                      Decimal   @map("SoTien") @db.Decimal(19, 0)
+  reason                      String    @map("LyDo") @db.VarChar(255)
+  refundedAt                  DateTime? @map("NgayHoanTien")
+  paymentId                   Int       @map("THANH_TOANMaThanhToan")
+  orderId                     Int?      @map("DON_HANGMaDonHang")
+  shopId                      Int?      @map("CUA_HANGMaCuaHang")
+  customerId                  Int?      @map("KHACH_HANGMaKhachHang")
+  status                      String    @default("REFUNDED") @map("TrangThai") @db.VarChar(30)
+  reasonCode                  String?   @map("MaLyDo") @db.VarChar(50)
+  description                 String?   @map("MoTaChiTiet") @db.Text
+  evidenceImages              String?   @map("AnhMinhChung") @db.Text
+  refundScope                 String    @default("FULL") @map("PhamViHoan") @db.VarChar(20)
+  refundItemsJson             String?   @map("DanhSachMonHoan") @db.Text
+  requestedAmount             Decimal   @default(0) @map("SoTienYeuCau") @db.Decimal(19, 0)
+  approvedAmount              Decimal   @default(0) @map("SoTienDuyet") @db.Decimal(19, 0)
+  refundFoodAmount            Decimal   @default(0) @map("TienMonHoan") @db.Decimal(19, 0)
+  refundShippingAmount        Decimal   @default(0) @map("TienShipHoan") @db.Decimal(19, 0)
+  commissionRate              Decimal   @default(3.00) @map("TyLeHoaHong") @db.Decimal(5, 2)
+  commissionableRefundBase    Decimal   @default(0) @map("DoanhThuMonHoanTinhHoaHong") @db.Decimal(19, 0)
+  commissionAdjustment        Decimal   @default(0) @map("HoaHongDieuChinh") @db.Decimal(19, 0)
+  storeRefundAmount           Decimal   @default(0) @map("TienCuaHangPhaiHoan") @db.Decimal(19, 0)
+  platformRefundAmount        Decimal   @default(0) @map("TienSanDieuChinh") @db.Decimal(19, 0)
+  platformVoucherAdjustment   Decimal   @default(0) @map("DieuChinhVoucherSan") @db.Decimal(19, 0)
+  storeVoucherAdjustment      Decimal   @default(0) @map("DieuChinhVoucherCuaHang") @db.Decimal(19, 0)
+  settlementMode              String    @default("SETTLED_97_3") @map("CheDoDoiSoat") @db.VarChar(30)
+  platformPayableAdjustment   Decimal   @default(0) @map("DieuChinhCongNoSan") @db.Decimal(19, 0)
+  orderStatusAtRequest        String?   @map("TrangThaiDonLucYeuCau") @db.VarChar(30)
+  reconciledAt                DateTime? @map("NgayDoiSoat")
+  receiveMethod               String?   @map("PhuongThucNhanTien") @db.VarChar(20)
+  bankName                    String?   @map("TenNganHangNhan") @db.VarChar(120)
+  bankAccountNumber           String?   @map("SoTaiKhoanNhan") @db.VarChar(50)
+  bankAccountHolder           String?   @map("ChuTaiKhoanNhan") @db.VarChar(120)
+  receiveQrImage              String?   @map("AnhQrNhanTien") @db.VarChar(500)
+  storeReviewedBy             Int?      @map("NguoiDuyetCuaHang")
+  storeReviewedAt             DateTime? @map("NgayDuyetCuaHang")
+  storeNote                   String?   @map("PhanHoiCuaHang") @db.VarChar(500)
+  transferredAmount           Decimal?  @map("SoTienDaChuyen") @db.Decimal(19, 0)
+  transferBankName            String?   @map("NganHangChuyen") @db.VarChar(120)
+  transferTransactionCode     String?   @map("MaGiaoDichChuyen") @db.VarChar(120)
+  transferredAt               DateTime? @map("ThoiGianChuyen")
+  transferReceiptImage        String?   @map("AnhBienLai") @db.VarChar(500)
+  transferNote                String?   @map("GhiChuChuyen") @db.VarChar(500)
+  transferSubmittedBy         Int?      @map("NguoiGuiBienLai")
+  transferSubmittedAt         DateTime? @map("NgayGuiBienLai")
+  adminVerifiedBy             Int?      @map("AdminXacMinh")
+  adminVerifiedAt             DateTime? @map("NgayAdminXacMinh")
+  adminNote                   String?   @map("GhiChuAdmin") @db.VarChar(500)
+  createdAt                   DateTime  @default(now()) @map("NgayTao")
+  updatedAt                   DateTime  @default(now()) @updatedAt @map("NgayCapNhat")
 
-  payment Payment @relation(fields: [paymentId], references: [id])
+  payment   Payment         @relation(fields: [paymentId], references: [id])
+  order     Order?          @relation(fields: [orderId], references: [id])
+  shop      Shop?           @relation(fields: [shopId], references: [id])
+  customer  Customer?       @relation(fields: [customerId], references: [id])
+  histories RefundHistory[]
 
+  @@index([paymentId], map: "idx_hoan_tien_thanh_toan")
+  @@index([orderId, status], map: "idx_hoan_tien_don_trang_thai")
+  @@index([shopId, status], map: "idx_hoan_tien_cua_hang_tt")
+  @@index([customerId, createdAt], map: "idx_hoan_tien_khach_ngay")
+  @@index([status, createdAt], map: "idx_hoan_tien_trang_thai_ngay")
   @@map("HOAN_TIEN")
+}
+
+model RefundHistory {
+  id             Int      @id @default(autoincrement()) @map("MaLichSuHoanTien")
+  refundId       Int      @map("HOAN_TIENMaHoanTien")
+  fromStatus     String?  @map("TrangThaiCu") @db.VarChar(30)
+  toStatus       String   @map("TrangThaiMoi") @db.VarChar(30)
+  action         String   @map("HanhDong") @db.VarChar(50)
+  actorAccountId Int?     @map("TAI_KHOANMaNguoiThucHien")
+  actorRole      String   @map("VaiTro") @db.VarChar(20)
+  actorName      String?  @map("TenNguoiThucHien") @db.VarChar(120)
+  note           String?  @map("GhiChu") @db.VarChar(500)
+  metadataJson   String?  @map("DuLieuBoSung") @db.Text
+  createdAt      DateTime @default(now()) @map("NgayTao")
+
+  refund Refund   @relation(fields: [refundId], references: [id], onDelete: Cascade)
+  actor  Account? @relation(fields: [actorAccountId], references: [id])
+
+  @@index([refundId, createdAt], map: "idx_lich_su_hoan_tien_ngay")
+  @@map("LICH_SU_HOAN_TIEN")
+}
+
+model Notification {
+  id                 Int      @id @default(autoincrement()) @map("MaThongBao")
+  recipientAccountId Int      @map("TAI_KHOANMaNguoiNhan")
+  recipientRole      String   @map("VaiTroNhan") @db.VarChar(20)
+  type               String   @map("LoaiThongBao") @db.VarChar(50)
+  title              String   @map("TieuDe") @db.VarChar(200)
+  message            String   @map("NoiDung") @db.VarChar(500)
+  referenceType      String?  @map("LoaiDoiTuong") @db.VarChar(40)
+  referenceId        Int?     @map("MaDoiTuong")
+  isRead             Boolean  @default(false) @map("DaDoc")
+  createdAt          DateTime @default(now()) @map("NgayTao")
+
+  recipient Account @relation(fields: [recipientAccountId], references: [id], onDelete: Cascade)
+
+  @@index([recipientAccountId, isRead, createdAt], map: "idx_thong_bao_nguoi_nhan")
+  @@map("THONG_BAO")
 }
 
 // ---------------------------------------------------------------------

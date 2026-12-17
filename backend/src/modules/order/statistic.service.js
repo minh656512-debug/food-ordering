@@ -12,6 +12,7 @@ import {
     DEFAULT_COMMISSION_RATE,
     ensureCommissionColumn
 } from "./statistic.commission.js";
+import { ensureRefundSchema } from "./refund.repository.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_RANGE_DAYS = { day: 30, week: 84, month: 365 };
@@ -160,6 +161,43 @@ const buildShopSummary = (shopStats) => {
     };
 };
 
+// Điều chỉnh món bán chạy khi có hoàn tiền một phần đã xác minh (có danh sách món hoàn)
+const applyPartialRefundsToTopDishes = (mappedDishes, partialRefunds = []) => {
+    if (!Array.isArray(partialRefunds) || partialRefunds.length === 0) return mappedDishes;
+    const dishMap = new Map(mappedDishes.map((d) => [Number(d.dishId), { ...d }]));
+    let adjusted = false;
+
+    for (const rf of partialRefunds) {
+        let items = [];
+        try {
+            const raw = rf?.refundItemsJson;
+            items = typeof raw === "string" ? JSON.parse(raw) : Array.isArray(raw) ? raw : [];
+        } catch {
+            items = [];
+        }
+        if (!Array.isArray(items) || items.length === 0) continue;
+        for (const it of items) {
+            const did = Number(it.dishId);
+            const entry = dishMap.get(did);
+            if (!entry) continue;
+            const qty = Math.max(0, Number(it.quantity || 0));
+            const amt =
+                Number(it.amount || 0) > 0
+                    ? Number(it.amount)
+                    : Math.max(0, Number(it.unitPrice || entry.averagePrice || 0) * qty);
+            entry.quantity = Math.max(0, entry.quantity - qty);
+            entry.revenue = Math.max(0, entry.revenue - amt);
+            entry.averagePrice = entry.quantity > 0 ? Math.round(entry.revenue / entry.quantity) : 0;
+            adjusted = true;
+        }
+    }
+
+    if (!adjusted) return mappedDishes;
+    return [...dishMap.values()]
+        .filter((d) => d.quantity > 0 || d.revenue > 0)
+        .sort((a, b) => b.quantity - a.quantity || b.revenue - a.revenue);
+};
+
 // Hàm dùng chung cho cả API xem thống kê và API xuất Excel để đảm bảo đồng bộ 100% số liệu.
 export const buildShopRevenueReport = async (
     shop,
@@ -167,6 +205,7 @@ export const buildShopRevenueReport = async (
     { includeExportDetails = false } = {}
 ) => {
     await ensureCommissionColumn();
+    await ensureRefundSchema();
     const groupBy = query.groupBy || "day";
     const range = resolveRange({ groupBy, from: query.from, to: query.to });
     const filters = { shopId: shop.id, from: range.from, to: range.to };
@@ -177,7 +216,10 @@ export const buildShopRevenueReport = async (
         statisticRepository.findShopOrderCounts(filters),
         typeof statisticRepository.findShopVoucherCostBreakdown === "function"
             ? statisticRepository.findShopVoucherCostBreakdown(filters).catch(() => null)
-            : Promise.resolve(null)
+            : Promise.resolve(null),
+        typeof statisticRepository.findShopConfirmedPartialRefunds === "function"
+            ? statisticRepository.findShopConfirmedPartialRefunds(filters).catch(() => [])
+            : Promise.resolve([])
     ];
 
     if (includeExportDetails) {
@@ -187,10 +229,21 @@ export const buildShopRevenueReport = async (
         );
     }
 
-    const [seriesRows, topDishes, orderCounts, voucherBreakdown, dailyBreakdownRows, orders] =
-        await Promise.all(tasks);
+    const [
+        seriesRows,
+        topDishes,
+        orderCounts,
+        voucherBreakdown,
+        partialRefunds,
+        dailyBreakdownRows,
+        orders
+    ] = await Promise.all(tasks);
     const series = seriesRows.map(statisticMapper.toSeriesPoint);
     const baseSummary = statisticMapper.toSummary(series, orderCounts);
+    const adjustedTopDishes = applyPartialRefundsToTopDishes(
+        topDishes.map(statisticMapper.toTopDish),
+        partialRefunds
+    );
 
     return {
         shopId: shop.id,
@@ -205,12 +258,16 @@ export const buildShopRevenueReport = async (
                       grossFoodRevenue: voucherBreakdown.grossFoodRevenue,
                       storeDiscountCost: voucherBreakdown.storeDiscountCost,
                       commissionableRevenue: voucherBreakdown.commissionableRevenue,
-                      platformCommission: voucherBreakdown.platformCommission
+                      platformCommission: voucherBreakdown.platformCommission,
+                      refundedAmount: voucherBreakdown.refundedAmount ?? 0,
+                      storeRefundedAmount: voucherBreakdown.storeRefundedAmount ?? 0,
+                      commissionAdjusted: voucherBreakdown.commissionAdjusted ?? 0,
+                      refundCount: voucherBreakdown.refundCount ?? 0
                   }
                 : {})
         },
         series,
-        topDishes: topDishes.map(statisticMapper.toTopDish),
+        topDishes: adjustedTopDishes,
         ...(includeExportDetails
             ? {
                   dailyBreakdown: (dailyBreakdownRows || []).map(statisticMapper.toDailyBreakdownRow),
@@ -259,6 +316,7 @@ export const exportShopRevenue = async (sellerId, query = {}) => {
 // Thống kê toàn hệ thống cho quản trị viên: tổng hợp doanh thu, hoa hồng 3%, đơn hàng, cửa hàng, người dùng, giao dịch & tăng trưởng
 export const getSystemStatistics = async (query = {}) => {
     await ensureCommissionColumn();
+    await ensureRefundSchema();
     const { groupBy, range } = resolveAdminRange(query);
     const previousRange = getPreviousRange(range);
     const rangeFilters = { from: range.from, to: range.to };
@@ -492,6 +550,7 @@ export const getSystemStatistics = async (query = {}) => {
 };
 
 export const getAdminRevenueStats = async (query = {}) => {
+    await ensureRefundSchema();
     const { groupBy, range } = resolveAdminRange(query);
     const previousRange = getPreviousRange(range);
     const rangeFilters = { from: range.from, to: range.to };
@@ -588,6 +647,7 @@ export const getAdminUserStats = async (query = {}) => {
 };
 
 export const getAdminPaymentStats = async (query = {}) => {
+    await ensureRefundSchema();
     const { range } = resolveAdminRange(query);
     const rangeFilters = { from: range.from, to: range.to };
     const [paymentStats, revStats, pageResult] = await Promise.all([
@@ -618,6 +678,7 @@ export const getAdminPaymentStats = async (query = {}) => {
 };
 
 export const getAdminTopStores = async (query = {}) => {
+    await ensureRefundSchema();
     const { range } = resolveAdminRange(query);
     const rows = await statisticRepository.findTopStoresDetailed({
         from: range.from,
@@ -659,6 +720,7 @@ export const getAdminRecentOrders = async (query = {}) => {
 
 export const getAdminCommissionStats = async (query = {}) => {
     await ensureCommissionColumn();
+    await ensureRefundSchema();
     const { groupBy, range } = resolveAdminRange(query);
     const previousRange = getPreviousRange(range);
     const rangeFilters = { from: range.from, to: range.to };
@@ -700,6 +762,7 @@ export const getAdminCommissionStats = async (query = {}) => {
 
 export const getAdminStoreCommissions = async (query = {}) => {
     await ensureCommissionColumn();
+    await ensureRefundSchema();
     const { range } = resolveAdminRange(query);
     const rangeFilters = { from: range.from, to: range.to };
 
@@ -756,6 +819,7 @@ export const getAdminStoreCommissions = async (query = {}) => {
 
 export const getAdminOrderCommissions = async (query = {}) => {
     await ensureCommissionColumn();
+    await ensureRefundSchema();
     const { range } = resolveAdminRange(query);
     const orders = await statisticRepository.findSystemOrdersForCommission({
         from: range.from,

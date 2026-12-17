@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { ORDER_STATUS } from "../../common/constants/orderStatus.js";
 import { PAYMENT_METHOD, PAYMENT_STATUS } from "../../common/constants/paymentStatus.js";
+import { getPaymentRefunds, isConfirmedRefund } from "./refund.rules.js";
 
 const ORDER_STATUS_LABELS = Object.freeze({
     [ORDER_STATUS.PENDING]: "Chờ xác nhận",
@@ -252,7 +253,7 @@ export const buildRevenueExcelWorkbook = async (report, { preset, exportedAt = n
                       label: "Doanh thu món ăn",
                       value: Number(summary.grossFoodRevenue || 0),
                       numFmt: CURRENCY_FORMAT,
-                      note: "Tổng giá trị món ăn trước chiết khấu và hoa hồng"
+                      note: "Tổng giá trị món ăn sau hoàn tiền đã xác minh"
                   },
                   {
                       label: "Giảm giá cửa hàng tài trợ",
@@ -265,7 +266,17 @@ export const buildRevenueExcelWorkbook = async (report, { preset, exportedAt = n
                       value: Number(summary.platformCommission || 0),
                       numFmt: CURRENCY_FORMAT,
                       note: "Phí hoa hồng sàn FoodOrder VN được hưởng"
-                  }
+                  },
+                  ...(Number(summary.refundedAmount || 0) > 0
+                      ? [
+                            {
+                                label: "Tiền đã hoàn trả cho khách",
+                                value: Number(summary.refundedAmount),
+                                numFmt: CURRENCY_FORMAT,
+                                note: `${summary.refundCount || 0} giao dịch hoàn tiền đã xác minh (hoa hồng điều chỉnh: ${Number(summary.commissionAdjusted || 0).toLocaleString("vi-VN")} đ)`
+                            }
+                        ]
+                      : [])
               ]
             : [])
     ];
@@ -331,12 +342,15 @@ export const buildRevenueExcelWorkbook = async (report, { preset, exportedAt = n
         const payments = order.payments || [];
         const latestPayment = payments[0] || null;
         const hasPaidPayment = payments.some((p) => p.status === PAYMENT_STATUS.PAID);
-        const hasRefund = payments.some(
-            (p) => p.status === PAYMENT_STATUS.REFUNDED || Boolean(p.refund)
+        const hasFullRefund = payments.some((p) => p.status === PAYMENT_STATUS.REFUNDED);
+        const confirmedRefunds = payments.flatMap(getPaymentRefunds).filter(isConfirmedRefund);
+        const confirmedRefundBase = confirmedRefunds.reduce(
+            (s, r) => s + Number(r.commissionableRefundBase || r.refundFoodAmount || r.approvedAmount || r.amount || 0),
+            0
         );
         const isRevenueOrder =
-            order.status === ORDER_STATUS.COMPLETED && hasPaidPayment && !hasRefund;
-        const commissionable = Math.max(0, subtotal - discount);
+            order.status === ORDER_STATUS.COMPLETED && hasPaidPayment && !hasFullRefund;
+        const commissionable = Math.max(0, subtotal - discount - confirmedRefundBase);
         const commissionRate =
             order.commissionRate !== undefined && order.commissionRate !== null
                 ? Number(order.commissionRate)
@@ -354,6 +368,11 @@ export const buildRevenueExcelWorkbook = async (report, { preset, exportedAt = n
         sumCommission += platformCommission;
         sumNetRevenue += netRevenue;
 
+        const paymentStatusLabel =
+            latestPayment?.status === PAYMENT_STATUS.PAID && confirmedRefunds.length > 0
+                ? "Đã thanh toán (Hoàn 1 phần)"
+                : PAYMENT_STATUS_LABELS[latestPayment?.status] || latestPayment?.status || "Chưa thanh toán";
+
         const row = ordersSheet.addRow([
             idx + 1,
             `#${order.id}`,
@@ -365,7 +384,7 @@ export const buildRevenueExcelWorkbook = async (report, { preset, exportedAt = n
             platformCommission,
             netRevenue,
             PAYMENT_METHOD_LABELS[latestPayment?.method] || latestPayment?.method || "Chưa xác định",
-            PAYMENT_STATUS_LABELS[latestPayment?.status] || latestPayment?.status || "Chưa thanh toán",
+            paymentStatusLabel,
             ORDER_STATUS_LABELS[order.status] || order.status
         ]);
 

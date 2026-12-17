@@ -236,19 +236,113 @@ CREATE TABLE THANH_TOAN (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 12. HOAN_TIEN  (tạo khi hủy hoặc từ chối đơn đã thanh toán)
+-- 12. HOAN_TIEN  (yêu cầu hoàn tiền & hoàn tiền khi hủy/từ chối)
 -- ---------------------------------------------------------------------
 CREATE TABLE HOAN_TIEN (
-  MaHoanTien          INT             NOT NULL AUTO_INCREMENT,
-  SoTien              DECIMAL(19, 0)  NOT NULL,
-  LyDo                VARCHAR(255)    NOT NULL,
-  NgayHoanTien        DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  THANH_TOANMaThanhToan INT           NOT NULL,
+  MaHoanTien                 INT             NOT NULL AUTO_INCREMENT,
+  MaYeuCau                   VARCHAR(40)     NULL,
+  SoTien                     DECIMAL(19, 0)  NOT NULL,
+  LyDo                       VARCHAR(255)    NOT NULL,
+  NgayHoanTien               DATETIME        NULL,
+  THANH_TOANMaThanhToan      INT             NOT NULL,
+  DON_HANGMaDonHang          INT             NULL,
+  CUA_HANGMaCuaHang          INT             NULL,
+  KHACH_HANGMaKhachHang      INT             NULL,
+  TrangThai                  VARCHAR(30)     NOT NULL DEFAULT 'REFUNDED',
+  MaLyDo                     VARCHAR(50)     NULL,
+  MoTaChiTiet                TEXT            NULL,
+  AnhMinhChung               TEXT            NULL,
+  PhamViHoan                 VARCHAR(20)     NOT NULL DEFAULT 'FULL',
+  DanhSachMonHoan            TEXT            NULL,
+  SoTienYeuCau               DECIMAL(19, 0)  NOT NULL DEFAULT 0,
+  SoTienDuyet                DECIMAL(19, 0)  NOT NULL DEFAULT 0,
+  TienMonHoan                DECIMAL(19, 0)  NOT NULL DEFAULT 0,
+  TienShipHoan               DECIMAL(19, 0)  NOT NULL DEFAULT 0,
+  TyLeHoaHong                DECIMAL(5, 2)   NOT NULL DEFAULT 3.00,
+  DoanhThuMonHoanTinhHoaHong DECIMAL(19, 0)  NOT NULL DEFAULT 0,
+  HoaHongDieuChinh           DECIMAL(19, 0)  NOT NULL DEFAULT 0,
+  TienCuaHangPhaiHoan        DECIMAL(19, 0)  NOT NULL DEFAULT 0,
+  TienSanDieuChinh           DECIMAL(19, 0)  NOT NULL DEFAULT 0,
+  DieuChinhVoucherSan        DECIMAL(19, 0)  NOT NULL DEFAULT 0,
+  DieuChinhVoucherCuaHang    DECIMAL(19, 0)  NOT NULL DEFAULT 0,
+  CheDoDoiSoat               VARCHAR(30)     NOT NULL DEFAULT 'SETTLED_97_3',
+  DieuChinhCongNoSan         DECIMAL(19, 0)  NOT NULL DEFAULT 0,
+  TrangThaiDonLucYeuCau      VARCHAR(30)     NULL,
+  NgayDoiSoat                DATETIME        NULL,
+  PhuongThucNhanTien         VARCHAR(20)     NULL,
+  TenNganHangNhan            VARCHAR(120)    NULL,
+  SoTaiKhoanNhan             VARCHAR(50)     NULL,
+  ChuTaiKhoanNhan            VARCHAR(120)    NULL,
+  AnhQrNhanTien              VARCHAR(500)    NULL,
+  NguoiDuyetCuaHang          INT             NULL,
+  NgayDuyetCuaHang           DATETIME        NULL,
+  PhanHoiCuaHang             VARCHAR(500)    NULL,
+  SoTienDaChuyen             DECIMAL(19, 0)  NULL,
+  NganHangChuyen             VARCHAR(120)    NULL,
+  MaGiaoDichChuyen           VARCHAR(120)    NULL,
+  ThoiGianChuyen             DATETIME        NULL,
+  AnhBienLai                 VARCHAR(500)    NULL,
+  GhiChuChuyen               VARCHAR(500)    NULL,
+  NguoiGuiBienLai            INT             NULL,
+  NgayGuiBienLai             DATETIME        NULL,
+  AdminXacMinh               INT             NULL,
+  NgayAdminXacMinh           DATETIME        NULL,
+  GhiChuAdmin                VARCHAR(500)    NULL,
+  NgayTao                    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  NgayCapNhat                DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (MaHoanTien),
-  CONSTRAINT uq_hoan_tien_thanh_toan UNIQUE (THANH_TOANMaThanhToan),
+  CONSTRAINT uq_hoan_tien_ma_yeu_cau UNIQUE (MaYeuCau),
   CONSTRAINT ck_hoan_tien_so_tien CHECK (SoTien > 0),
+  INDEX idx_hoan_tien_thanh_toan (THANH_TOANMaThanhToan),
+  INDEX idx_hoan_tien_don_trang_thai (DON_HANGMaDonHang, TrangThai),
+  INDEX idx_hoan_tien_cua_hang_tt (CUA_HANGMaCuaHang, TrangThai),
+  INDEX idx_hoan_tien_khach_ngay (KHACH_HANGMaKhachHang, NgayTao),
+  INDEX idx_hoan_tien_trang_thai_ngay (TrangThai, NgayTao),
   CONSTRAINT fk_hoan_tien_thanh_toan
-    FOREIGN KEY (THANH_TOANMaThanhToan) REFERENCES THANH_TOAN (MaThanhToan)
+    FOREIGN KEY (THANH_TOANMaThanhToan) REFERENCES THANH_TOAN (MaThanhToan),
+  CONSTRAINT fk_hoan_tien_don_hang
+    FOREIGN KEY (DON_HANGMaDonHang) REFERENCES DON_HANG (MaDonHang),
+  CONSTRAINT fk_hoan_tien_cua_hang
+    FOREIGN KEY (CUA_HANGMaCuaHang) REFERENCES CUA_HANG (MaCuaHang),
+  CONSTRAINT fk_hoan_tien_khach_hang
+    FOREIGN KEY (KHACH_HANGMaKhachHang) REFERENCES KHACH_HANG (MaKhachHang)
+) ENGINE=InnoDB;
+
+CREATE TABLE LICH_SU_HOAN_TIEN (
+  MaLichSuHoanTien         INT          NOT NULL AUTO_INCREMENT,
+  HOAN_TIENMaHoanTien      INT          NOT NULL,
+  TrangThaiCu              VARCHAR(30)  NULL,
+  TrangThaiMoi             VARCHAR(30)  NOT NULL,
+  HanhDong                 VARCHAR(50)  NOT NULL,
+  TAI_KHOANMaNguoiThucHien INT          NULL,
+  VaiTro                   VARCHAR(20)  NOT NULL,
+  TenNguoiThucHien         VARCHAR(120) NULL,
+  GhiChu                   VARCHAR(500) NULL,
+  DuLieuBoSung             TEXT         NULL,
+  NgayTao                  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (MaLichSuHoanTien),
+  INDEX idx_lich_su_hoan_tien_ngay (HOAN_TIENMaHoanTien, NgayTao),
+  CONSTRAINT fk_lich_su_hoan_tien
+    FOREIGN KEY (HOAN_TIENMaHoanTien) REFERENCES HOAN_TIEN (MaHoanTien) ON DELETE CASCADE,
+  CONSTRAINT fk_lich_su_hoan_tien_actor
+    FOREIGN KEY (TAI_KHOANMaNguoiThucHien) REFERENCES TAI_KHOAN (MaTaiKhoan)
+) ENGINE=InnoDB;
+
+CREATE TABLE THONG_BAO (
+  MaThongBao           INT          NOT NULL AUTO_INCREMENT,
+  TAI_KHOANMaNguoiNhan INT          NOT NULL,
+  VaiTroNhan           VARCHAR(20)  NOT NULL,
+  LoaiThongBao         VARCHAR(50)  NOT NULL,
+  TieuDe               VARCHAR(200) NOT NULL,
+  NoiDung              VARCHAR(500) NOT NULL,
+  LoaiDoiTuong         VARCHAR(40)  NULL,
+  MaDoiTuong           INT          NULL,
+  DaDoc                TINYINT(1)   NOT NULL DEFAULT 0,
+  NgayTao              DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (MaThongBao),
+  INDEX idx_thong_bao_nguoi_nhan (TAI_KHOANMaNguoiNhan, DaDoc, NgayTao),
+  CONSTRAINT fk_thong_bao_nguoi_nhan
+    FOREIGN KEY (TAI_KHOANMaNguoiNhan) REFERENCES TAI_KHOAN (MaTaiKhoan) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------

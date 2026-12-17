@@ -125,7 +125,7 @@ export default function PaymentResultPage() {
             {orderId && (
               <button
                 type="button"
-                onClick={() => navigate('/checkout')}
+                onClick={() => navigate(`/orders/${orderId}?pay=1`)}
                 className="flex-1 py-3 px-4 rounded-full bg-[#0B74E5] hover:bg-[#0284C7] text-white font-semibold text-sm transition-colors cursor-pointer"
               >
                 Thử thanh toán lại

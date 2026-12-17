@@ -1,5 +1,6 @@
 import axiosClient, { USE_MOCK } from './axiosClient.js';
 import { menuApi } from './menuApi.js';
+import { getMockRefundsForOrder } from './refundApi.js';
 import { consumeMockVouchersForOrder, releaseMockVoucherForOrder } from './promotionApi.js';
 import {
   getMockAdminStore,
@@ -264,11 +265,74 @@ export const orderApi = {
     );
   },
   async getPaymentStatus(paymentId) {
-    if (USE_MOCK) return { success: true, data: { status: 'PAID' } };
+    if (USE_MOCK) {
+      const s = getMockAdminStore();
+      const id = Number(paymentId);
+      const payment =
+        s.payments.find((p) => p.id === id) ||
+        s.payments.find((p) => p.orderId === id);
+      if (!payment) {
+        throw createMockHttpError(404, 'Không tìm thấy giao dịch', 'PAYMENT_NOT_FOUND');
+      }
+      const order = s.orders.find((o) => o.id === payment.orderId) || null;
+      const amount = Math.round(Number(payment.amount ?? order?.totalAmount ?? 0));
+      const qrUrl = `https://qr.sepay.vn/img?acc=0966517360&bank=MBBank&amount=${amount}&des=DH${payment.orderId}`;
+      return {
+        success: true,
+        data: {
+          paymentId: payment.id,
+          orderId: payment.orderId,
+          orderStatus: order?.status ?? null,
+          method: payment.method,
+          status: payment.status,
+          amount,
+          transactionId: payment.transactionId ?? null,
+          paidAt: payment.paidAt ?? null,
+          qrUrl,
+          qrCodeUrl: qrUrl,
+        },
+      };
+    }
     return axiosClient.get(`/payments/${paymentId}/status`);
   },
   async confirmScanSuccess(paymentId, receivedAmount) {
-    if (USE_MOCK) return { success: true, data: { status: 'PAID' } };
+    if (USE_MOCK) {
+      const s = getMockAdminStore();
+      const id = Number(paymentId);
+      const payment =
+        s.payments.find((p) => p.id === id) ||
+        s.payments.find((p) => p.orderId === id);
+      if (!payment) {
+        throw createMockHttpError(404, 'Không tìm thấy giao dịch', 'PAYMENT_NOT_FOUND');
+      }
+      const order = s.orders.find((o) => o.id === payment.orderId) || null;
+      const required = Number(order?.totalAmount ?? payment.amount ?? 0);
+      if (receivedAmount !== undefined && receivedAmount !== null && Number(receivedAmount) < required) {
+        throw createMockHttpError(
+          400,
+          `Số tiền chuyển chưa đủ: nhận ${Number(receivedAmount).toLocaleString('vi-VN')}đ, cần ${required.toLocaleString('vi-VN')}đ`,
+          'INSUFFICIENT_AMOUNT'
+        );
+      }
+      const nowIso = new Date().toISOString();
+      payment.status = 'PAID';
+      payment.paidAt = nowIso;
+      if (!payment.transactionId) {
+        payment.transactionId = `SEPAY-${payment.id}-${Date.now()}`;
+      }
+      if (order && order.status === 'PENDING') {
+        order.status = 'CONFIRMED';
+        order.updatedAt = nowIso;
+      }
+      return {
+        success: true,
+        data: {
+          payment: toPayment(payment),
+          order: order ? { id: order.id, status: order.status } : null,
+          status: 'PAID',
+        },
+      };
+    }
     return axiosClient.patch(`/payments/${paymentId}/scan-success`, { receivedAmount });
   },
   async sendWebhook(payload) {
@@ -303,7 +367,62 @@ export const orderApi = {
     );
   },
   async createPayment(payload) {
-    if (USE_MOCK) return { success: true, data: { ...payload, status: 'PAID' } };
+    if (USE_MOCK) {
+      const s = getMockAdminStore();
+      const orderId = Number(payload?.orderId);
+      const order = s.orders.find((o) => o.id === orderId);
+      if (!order) {
+        throw createMockHttpError(404, 'Không tìm thấy đơn hàng', 'ORDER_NOT_FOUND');
+      }
+      if (order.status !== 'PENDING') {
+        throw createMockHttpError(409, 'Chỉ thanh toán được đơn đang chờ xác nhận', 'ORDER_NOT_PAYABLE');
+      }
+      let payment = s.payments.find((p) => p.orderId === order.id);
+      if (!payment) {
+        payment = {
+          id: s.payments.reduce((m, p) => Math.max(m, p.id), 0) + 1,
+          orderId: order.id,
+          method: payload?.method || 'SEPAY',
+          status: 'UNPAID',
+          amount: order.totalAmount,
+          transactionId: null,
+          paidAt: null,
+        };
+        s.payments.push(payment);
+      }
+      if (payment.status === 'PAID') {
+        throw createMockHttpError(409, 'Đơn hàng đã được thanh toán', 'ALREADY_PAID');
+      }
+      if (payment.status === 'REFUNDED') {
+        throw createMockHttpError(409, 'Đơn hàng đã được hoàn tiền', 'ORDER_NOT_PAYABLE');
+      }
+      const method = payload?.method || payment.method || 'SEPAY';
+      const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+      payment.method = method;
+      payment.status = 'UNPAID';
+      payment.paidAt = null;
+      payment.expiresAt = expiresAt;
+      payment.transactionId = `SEPAY-${payment.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const amount = Math.round(Number(payment.amount ?? order.totalAmount ?? 0));
+      const qrUrl = `https://qr.sepay.vn/img?acc=0966517360&bank=MBBank&amount=${amount}&des=DH${order.id}`;
+      return {
+        success: true,
+        message: 'Đã tạo mã QR thanh toán SePay',
+        data: {
+          payment: toPayment(payment),
+          order: { id: order.id, status: order.status },
+          qrUrl,
+          qrCodeUrl: qrUrl,
+          expiresAt,
+          bankInfo: {
+            bankName: 'MBBank',
+            accountNumber: '0966517360',
+            accountName: 'PHAN HOAI NAM',
+            transferContent: `DH${order.id}`,
+          },
+        },
+      };
+    }
     return axiosClient.post('/payments', payload);
   },
   async getShopRevenue(shopId, params) {
@@ -351,9 +470,30 @@ const toPayment = (p) => (p ? {
 
 const toRefund = (r) => (r ? {
   id: r.id ?? null,
+  refundCode: r.refundCode ?? null,
+  status: r.status ?? 'REFUNDED',
   amount: r.amount ?? null,
+  requestedAmount: r.requestedAmount ?? r.amount ?? null,
+  approvedAmount: r.approvedAmount ?? r.amount ?? null,
+  reasonCode: r.reasonCode ?? null,
+  reasonLabel: r.reasonLabel ?? r.reason ?? null,
   reason: r.reason ?? null,
+  description: r.description ?? null,
+  storeNote: r.storeNote ?? null,
+  adminNote: r.adminNote ?? null,
+  commissionAdjustment: r.commissionAdjustment ?? 0,
+  storeRefundAmount: r.storeRefundAmount ?? 0,
+  settlementMode: r.settlementMode ?? 'SETTLED_97_3',
+  transferredAmount: r.transferredAmount ?? null,
+  transferBankName: r.transferBankName ?? null,
+  transferTransactionCode: r.transferTransactionCode ?? null,
+  transferredAt: r.transferredAt ?? null,
+  transferReceiptImage: r.transferReceiptImage ?? null,
   refundedAt: r.refundedAt ?? null,
+  createdAt: r.createdAt ?? r.refundedAt ?? null,
+  shopId: r.shopId ?? null,
+  shopName: r.shopName ?? null,
+  histories: Array.isArray(r.histories) ? r.histories : [],
 } : null);
 
 // Nhận đơn dạng order (có payment) HOẶC dòng giao dịch (payment + order lồng bên trong)
@@ -410,7 +550,12 @@ export function normalizeOrder(raw) {
       ...(it.note ? { note: it.note } : {}),
     })),
     payment,
+    paymentStatus: payment?.status ?? o.paymentStatus ?? null,
+    paymentMethod: payment?.method ?? o.paymentMethod ?? null,
+    qrUrl: o.qrUrl ?? null,
     refund,
+    refunds: Array.isArray(o.refunds) ? o.refunds.map(toRefund) : refund ? [refund] : [],
+    refundSummary: o.refundSummary ?? null,
     ...(Array.isArray(o.itemNames) ? { itemNames: o.itemNames, itemCount: o.itemCount } : {}),
   };
 }
@@ -440,6 +585,52 @@ export function buildMockOrder(raw) {
   const shop = s.shops.find((x) => x.id === raw.shopId);
   const payment = s.payments.find((p) => p.orderId === raw.id) ?? null;
   const refund = payment ? s.refunds.find((r) => r.paymentId === payment.id) ?? null : null;
+  const mockWorkflowRefunds = getMockRefundsForOrder(raw.id);
+
+  if (mockWorkflowRefunds.length === 0) {
+    return applyLocalRefundOverlay(
+      normalizeOrder({
+        ...raw,
+        customer: c ? { id: c.id, fullName: c.fullName, phone: c.phone } : null,
+        shop: shop ? { id: shop.id, name: shop.name, address: shop.address, phone: shop.phone } : null,
+        items: raw.items.map((it) => ({ ...it, dishName: s.dishes.find((d) => d.id === it.dishId)?.name ?? null })),
+        payment,
+        refund,
+      })
+    );
+  }
+
+  const mergedRefunds = [...mockWorkflowRefunds, ...(refund ? [refund] : [])];
+  const paidAmount =
+    payment && (payment.status === 'PAID' || payment.status === 'REFUNDED')
+      ? Math.max(0, Number(payment.amount ?? raw.totalAmount ?? 0))
+      : 0;
+  const totalRefundedAmount = mergedRefunds
+    .filter((r) => !r.status || r.status === 'REFUNDED')
+    .reduce((sum, r) => sum + Math.max(0, Number(r.approvedAmount ?? r.amount ?? 0)), 0);
+  const activeRequests = mergedRefunds.filter((r) =>
+    ['PENDING_STORE', 'STORE_APPROVED', 'PENDING_ADMIN', 'ADMIN_NEEDS_EVIDENCE'].includes(r.status)
+  );
+  const remainingRefundableAmount = Math.max(0, paidAmount - totalRefundedAmount);
+  const latest = mergedRefunds[0] || null;
+  const refundSummary = {
+    totalPaidAmount: paidAmount,
+    totalRefundedAmount,
+    activeLockedAmount: activeRequests.reduce(
+      (sum, r) => sum + Math.max(0, Number(r.requestedAmount ?? r.amount ?? 0)),
+      0
+    ),
+    remainingRefundableAmount,
+    activeRefundCount: activeRequests.length,
+    canRequestRefund:
+      paidAmount > 0 &&
+      remainingRefundableAmount > 0 &&
+      payment?.status !== 'REFUNDED' &&
+      activeRequests.length === 0,
+    latestRefundStatus: latest?.status ?? null,
+    latestRefundCode: latest?.refundCode ?? null,
+  };
+
   return applyLocalRefundOverlay(
     normalizeOrder({
       ...raw,
@@ -447,7 +638,9 @@ export function buildMockOrder(raw) {
       shop: shop ? { id: shop.id, name: shop.name, address: shop.address, phone: shop.phone } : null,
       items: raw.items.map((it) => ({ ...it, dishName: s.dishes.find((d) => d.id === it.dishId)?.name ?? null })),
       payment,
-      refund,
+      refund: latest,
+      refunds: mergedRefunds,
+      refundSummary,
     })
   );
 }

@@ -8,16 +8,41 @@ const detailInclude = {
     shop: { select: { id: true, name: true, address: true, phone: true } },
     customer: { select: { id: true, fullName: true } },
     items: {
-        include: { dish: { select: { id: true, name: true, image: true } } },
+        include: { dish: { select: { id: true, name: true, image: true, shopId: true, shop: { select: { id: true, name: true } } } } },
         orderBy: { id: "asc" }
     },
-    payments: { orderBy: { id: "desc" }, take: 1, include: { refund: true } }
+    payments: { orderBy: { id: "desc" }, take: 1, include: { refunds: { orderBy: { id: "desc" } } } },
+    refunds: {
+        include: {
+            shop: { select: { id: true, name: true } },
+            histories: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] }
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }]
+    },
+    costAllocations: {
+        include: { shop: { select: { id: true, name: true } } },
+        orderBy: { id: "asc" }
+    }
 };
 
 const summaryInclude = {
     shop: { select: { id: true, name: true } },
     items: { select: { quantity: true, dish: { select: { name: true } } }, orderBy: { id: "asc" } },
-    payments: { orderBy: { id: "desc" }, take: 1, select: { method: true, status: true } }
+    payments: {
+        orderBy: { id: "desc" },
+        take: 1,
+        select: {
+            id: true,
+            method: true,
+            status: true,
+            amount: true,
+            refunds: { select: { id: true, status: true, amount: true, requestedAmount: true, approvedAmount: true, refundedAt: true } }
+        }
+    },
+    refunds: {
+        select: { id: true, refundCode: true, status: true, amount: true, requestedAmount: true, approvedAmount: true, refundedAt: true, createdAt: true },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }]
+    }
 };
 
 export const findDetailById = (id, db = prisma) =>

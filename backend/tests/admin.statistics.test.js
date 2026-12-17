@@ -300,7 +300,7 @@ mock.module("@prisma/client", {
                     return [...map.values()].sort((a, b) => a.period.localeCompare(b.period));
                 }
 
-                if (sql.includes("COALESCE(SUM(o.TongTien), 0) AS revenue, COUNT(*) AS orders FROM DON_HANG")) {
+                if (sql.includes("AS revenue, COUNT(*) AS orders FROM DON_HANG") && !sql.includes("GROUP BY")) {
                     const scoped = mockOrders.filter(isCompletedPaid);
                     return [{ revenue: scoped.reduce((s, o) => s + o.totalAmount, 0), orders: BigInt(scoped.length) }];
                 }

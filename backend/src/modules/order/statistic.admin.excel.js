@@ -456,13 +456,18 @@ export const buildAdminSystemExcelWorkbook = async (
     } else {
         orderCommissions.forEach((ord, idx) => {
             if (ord.isEligible) {
-                oFoodSum += Number(ord.foodSubtotal || 0);
+                oFoodSum += Number(ord.netFoodSubtotal ?? ord.foodSubtotal ?? 0);
                 oStoreDisc += Number(ord.storeDiscountAmount || 0);
                 oPlatDisc += Number(ord.platformDiscountAmount || 0);
                 oCommRev += Number(ord.commissionableRevenue || 0);
                 oCommAmt += Number(ord.platformCommission || 0);
                 oStoreNet += Number(ord.storeNetEarnings || 0);
             }
+
+            const paymentStatusLabel =
+                ord.paymentStatus === PAYMENT_STATUS.PAID && Number(ord.refundedAmount || 0) > 0
+                    ? "Thành công (Hoàn 1 phần)"
+                    : PAYMENT_STATUS_LABELS[ord.paymentStatus] || ord.paymentStatus || "—";
 
             const row = orderSheet.addRow([
                 `#${ord.id}`,
@@ -474,7 +479,7 @@ export const buildAdminSystemExcelWorkbook = async (
                 Number(ord.commissionableRevenue || 0),
                 Number(ord.platformCommission || 0),
                 Number(ord.storeNetEarnings || 0),
-                PAYMENT_STATUS_LABELS[ord.paymentStatus] || ord.paymentStatus || "—",
+                paymentStatusLabel,
                 ORDER_STATUS_LABELS[ord.status] || ord.status || "—"
             ]);
             row.getCell(1).alignment = { horizontal: "center" };

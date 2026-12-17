@@ -38,3 +38,26 @@ export const PAYMENT_STATUS = {
   FAILED: 'FAILED',
   REFUNDED: 'REFUNDED',
 };
+
+export const REFUND_STATUS = {
+  PENDING_STORE: 'PENDING_STORE',
+  STORE_APPROVED: 'STORE_APPROVED',
+  STORE_REJECTED: 'STORE_REJECTED',
+  PENDING_ADMIN: 'PENDING_ADMIN',
+  ADMIN_NEEDS_EVIDENCE: 'ADMIN_NEEDS_EVIDENCE',
+  ADMIN_REJECTED: 'ADMIN_REJECTED',
+  REFUNDED: 'REFUNDED',
+  CANCELLED: 'CANCELLED',
+};
+
+export const REFUND_REASON_OPTIONS = [
+  { value: 'STORE_NOT_CONFIRMED', label: 'Cửa hàng không xác nhận đơn' },
+  { value: 'STORE_CANCELLED', label: 'Cửa hàng hủy đơn' },
+  { value: 'WRONG_ITEM', label: 'Giao sai món' },
+  { value: 'MISSING_ITEM', label: 'Thiếu món' },
+  { value: 'NOT_AS_DESCRIBED', label: 'Món ăn không đúng mô tả' },
+  { value: 'QUALITY_ISSUE', label: 'Món ăn có vấn đề về chất lượng' },
+  { value: 'DELIVERY_FAILED', label: 'Đơn hàng giao không thành công' },
+  { value: 'CUSTOMER_CANCEL', label: 'Khách muốn hủy đơn' },
+  { value: 'OTHER', label: 'Lý do khác' },
+];

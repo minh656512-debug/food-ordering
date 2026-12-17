@@ -1,6 +1,7 @@
 import prisma from "../../config/prisma.js";
 import { ORDER_STATUS } from "../../common/constants/orderStatus.js";
 import { PAYMENT_STATUS } from "../../common/constants/paymentStatus.js";
+import { getPaymentRefunds, isConfirmedRefund } from "./refund.rules.js";
 
 export const DEFAULT_COMMISSION_RATE = 3;
 
@@ -62,23 +63,35 @@ const toPeriodKey = (value, groupBy = "day") => {
 export const evaluateOrderCommission = (order) => {
     const payments = Array.isArray(order?.payments) ? order.payments : [];
     const hasPaidPayment = payments.some((p) => p.status === PAYMENT_STATUS.PAID);
-    const hasRefund = payments.some(
-        (p) => p.status === PAYMENT_STATUS.REFUNDED || Boolean(p.refund)
-    );
-    const refundedAmount = payments.reduce((sum, p) => {
-        if (p.refund) return sum + Math.max(0, Number(p.refund.amount || 0));
-        if (p.status === PAYMENT_STATUS.REFUNDED) return sum + Math.max(0, Number(p.amount || 0));
-        return sum;
+    const allRefunds = payments.flatMap((p) => getPaymentRefunds(p));
+    const confirmedRefunds = allRefunds.filter(isConfirmedRefund);
+    const hasFullRefund = payments.some((p) => p.status === PAYMENT_STATUS.REFUNDED);
+    const refundedAmount = confirmedRefunds.length > 0
+        ? confirmedRefunds.reduce(
+              (sum, r) => sum + Math.max(0, Number(r.approvedAmount ?? r.amount ?? 0)),
+              0
+          )
+        : payments.reduce((sum, p) => {
+              if (p.status === PAYMENT_STATUS.REFUNDED) return sum + Math.max(0, Number(p.amount || 0));
+              return sum;
+          }, 0);
+    const confirmedCommissionableRefund = confirmedRefunds.reduce((sum, r) => {
+        if (Number(r.commissionableRefundBase || 0) > 0) {
+            return sum + Number(r.commissionableRefundBase);
+        }
+        return sum + Math.max(0, Number(r.refundFoodAmount || r.approvedAmount || r.amount || 0));
     }, 0);
 
     const resolvedPayment =
-        payments.find((p) => p.status === PAYMENT_STATUS.REFUNDED || Boolean(p.refund)) ||
+        payments.find((p) => p.status === PAYMENT_STATUS.REFUNDED) ||
         payments.find((p) => p.status === PAYMENT_STATUS.PAID) ||
         payments[0] ||
         null;
 
     const isEligible =
-        order?.status === ORDER_STATUS.COMPLETED && hasPaidPayment && !hasRefund;
+        order?.status === ORDER_STATUS.COMPLETED &&
+        (hasPaidPayment || (refundedAmount > 0 && !hasFullRefund)) &&
+        !hasFullRefund;
 
     const itemsSum = (order?.items || []).reduce(
         (sum, it) => sum + Number(it.price || 0) * Number(it.quantity || 0),
@@ -115,7 +128,20 @@ export const evaluateOrderCommission = (order) => {
             : DEFAULT_COMMISSION_RATE;
     const commissionRate = Number.isFinite(rawRate) && rawRate >= 0 ? rawRate : DEFAULT_COMMISSION_RATE;
 
-    const commissionableRevenue = isEligible ? rawCommissionable : 0;
+    const confirmedFoodRefund = confirmedRefunds.reduce((sum, r) => {
+        if (Number(r.refundFoodAmount || 0) > 0) {
+            return sum + Number(r.refundFoodAmount);
+        }
+        return sum + Math.max(0, Number(r.approvedAmount ?? r.amount ?? 0));
+    }, 0);
+    const confirmedRefundCount =
+        confirmedRefunds.length > 0 ? confirmedRefunds.length : refundedAmount > 0 ? 1 : 0;
+
+    const commissionableRevenue = isEligible
+        ? Math.max(0, rawCommissionable - confirmedCommissionableRefund)
+        : 0;
+    const netFoodSubtotal = isEligible ? Math.max(0, foodSubtotal - confirmedFoodRefund) : 0;
+    const netTotalAmount = isEligible ? Math.max(0, totalAmount - refundedAmount) : 0;
     const platformCommission = isEligible
         ? Math.round((commissionableRevenue * commissionRate) / 100)
         : 0;
@@ -136,15 +162,19 @@ export const evaluateOrderCommission = (order) => {
         shopName: order?.shop?.name || "—",
         customerName: order?.customer?.fullName || order?.receiverName || "Khách lẻ",
         foodSubtotal,
+        netFoodSubtotal,
         storeDiscountAmount,
         platformDiscountAmount,
         shippingFee,
         totalAmount,
+        netTotalAmount,
         commissionableRevenue,
         commissionRate,
         platformCommission,
         storeNetEarnings,
         refundedAmount,
+        confirmedFoodRefund,
+        confirmedRefundCount,
         isEligible,
         paymentMethod: resolvedPayment?.method ?? null,
         paymentStatus:
@@ -226,11 +256,11 @@ export const aggregateCommissionAnalytics = (orders = [], { shops = [], groupBy 
     for (const row of orderRows) {
         if (row.refundedAmount > 0) {
             overview.totalRefunded += row.refundedAmount;
-            overview.refundCount += 1;
+            overview.refundCount += row.confirmedRefundCount || 1;
         }
 
         if (row.isEligible) {
-            overview.totalFoodRevenue += row.foodSubtotal;
+            overview.totalFoodRevenue += row.netFoodSubtotal;
             overview.commissionableRevenue += row.commissionableRevenue;
             overview.platformCommission += row.platformCommission;
             overview.storeNetEarnings += row.storeNetEarnings;
@@ -254,7 +284,7 @@ export const aggregateCommissionAnalytics = (orders = [], { shops = [], groupBy 
                 refundedAmount: 0
             };
             if (row.isEligible) {
-                pt.foodRevenue += row.foodSubtotal;
+                pt.foodRevenue += row.netFoodSubtotal;
                 pt.commissionableRevenue += row.commissionableRevenue;
                 pt.platformCommission += row.platformCommission;
                 pt.storeNetEarnings += row.storeNetEarnings;
@@ -290,11 +320,11 @@ export const aggregateCommissionAnalytics = (orders = [], { shops = [], groupBy 
             }
             if (row.isEligible) {
                 dPt.eligibleOrders += 1;
-                dPt.foodRevenue += row.foodSubtotal;
+                dPt.foodRevenue += row.netFoodSubtotal;
                 dPt.commissionableRevenue += row.commissionableRevenue;
                 dPt.platformCommission += row.platformCommission;
                 dPt.storeNetEarnings += row.storeNetEarnings;
-                dPt.netRevenue += row.totalAmount;
+                dPt.netRevenue += row.netTotalAmount;
             }
             dPt.refundedAmount += row.refundedAmount;
             dPt.grossRevenue = dPt.netRevenue + dPt.refundedAmount;
@@ -324,7 +354,7 @@ export const aggregateCommissionAnalytics = (orders = [], { shops = [], groupBy 
             if (row.status === ORDER_STATUS.COMPLETED) st.completedOrders += 1;
             if (row.isEligible) {
                 st.eligibleOrders += 1;
-                st.foodRevenue += row.foodSubtotal;
+                st.foodRevenue += row.netFoodSubtotal;
                 st.commissionableRevenue += row.commissionableRevenue;
                 st.platformCommission += row.platformCommission;
                 st.storeNetEarnings += row.storeNetEarnings;

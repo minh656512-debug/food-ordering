@@ -2,6 +2,8 @@ import app from "./app.js";
 import { env } from "./config/env.js";
 import prisma from "./config/prisma.js";
 import { ensureFavoriteDishTable } from "./modules/menu/favorite.bootstrap.js";
+import { ensureRefundSchema } from "./modules/order/refund.repository.js";
+import { ensureCommissionColumn } from "./modules/order/statistic.commission.js";
 import { ensurePromotionTables } from "./modules/promotion/promotion.bootstrap.js";
 
 const ensurePaymentSchema = async () => {
@@ -41,6 +43,8 @@ const start = async () => {
         await ensurePaymentSchema();
         await ensureFavoriteDishTable();
         await ensurePromotionTables();
+        await ensureCommissionColumn();
+        await ensureRefundSchema();
         console.log("Database connected");
 
         app.listen(env.port, () => {

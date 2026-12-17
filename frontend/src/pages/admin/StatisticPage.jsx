@@ -548,6 +548,23 @@ export default function StatisticPage() {
                 </div>
               </div>
             </div>
+            {Number(inspectingOrder.refundedAmount || 0) > 0 && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Tiền đã hoàn trả xác minh:{' '}
+                  <strong className="tabular-nums">-{formatMoney(inspectingOrder.refundedAmount)}</strong>
+                </span>
+                <span>
+                  Giá trị món ăn sau hoàn:{' '}
+                  <strong className="tabular-nums">
+                    {formatMoney(
+                      inspectingOrder.netFoodSubtotal ??
+                        Math.max(0, (inspectingOrder.foodSubtotal ?? 0) - inspectingOrder.refundedAmount)
+                    )}
+                  </strong>
+                </span>
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4EFF8] px-3 py-2 text-xs">
               <span>
                 Thanh toán:{' '}

@@ -5,18 +5,24 @@ import {
   Calendar,
   CheckCircle2,
   ClipboardList,
+  Clock,
   Eye,
   MapPin,
   Plus,
+  QrCode,
   RotateCcw,
   Star,
   Store,
+  Undo2,
 } from 'lucide-react';
 import { orderApi } from '../../api/orderApi';
 import { reviewApi } from '../../api/reviewApi';
+import RefundRequestModal from '../../components/customer/RefundRequestModal';
 import OrderReviewModal from '../../components/reviews/OrderReviewModal';
 import { useToast } from '../../hooks/useToast';
 import { formatMoney } from '../../utils/formatMoney';
+import { REFUND_STATUS_META } from '../../utils/orderMeta';
+import { canPayOrder } from '../../utils/paymentHelper';
 
 const STATUS_MAP = {
   PENDING: { text: 'Chờ xác nhận', color: 'bg-amber-50 text-amber-700 border-amber-200' },
@@ -51,6 +57,7 @@ export default function OrderHistoryPage() {
   const [reviewStatusMap, setReviewStatusMap] = useState({});
   const [reviewModalOrder, setReviewModalOrder] = useState(null);
   const [loadingReviewOrderId, setLoadingReviewOrderId] = useState(null);
+  const [refundModalOrder, setRefundModalOrder] = useState(null);
 
   const loadReviewStatuses = async (orderList) => {
     const completed = (orderList || []).filter((o) => o.status === 'COMPLETED');
@@ -74,22 +81,23 @@ export default function OrderHistoryPage() {
     });
   };
 
-  useEffect(() => {
-    const fetchOrders = async () => {
-      setLoading(true);
-      try {
-        const res = await orderApi.getMyOrders();
-        const list = res.data?.items || res.data || [];
-        setOrders(list);
-        loadReviewStatuses(list);
-      } catch (err) {
-        setError(err?.message || 'Không thể tải lịch sử đơn hàng.');
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchOrders();
+  const fetchOrders = React.useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await orderApi.getMyOrders();
+      const list = res.data?.items || res.data || [];
+      setOrders(list);
+      loadReviewStatuses(list);
+    } catch (err) {
+      setError(err?.message || 'Không thể tải lịch sử đơn hàng.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchOrders();
+  }, [fetchOrders]);
 
   const handleOpenReviewModal = async (order) => {
     setLoadingReviewOrderId(order.id);
@@ -216,7 +224,15 @@ export default function OrderHistoryPage() {
         <div className="space-y-3.5">
           {orders.map((order) => {
             const canReorder = order.status === 'COMPLETED';
+            const canPay = canPayOrder(order);
             const isBusy = reorderingId === order.id;
+            const isPaid = order.paymentStatus === 'PAID' || order.payment?.status === 'PAID';
+            const canRequestRefund = order.refundSummary
+              ? Boolean(order.refundSummary.canRequestRefund)
+              : isPaid && Number(order.totalAmount) > 0;
+            const refundBadgeMeta = order.refundSummary?.latestRefundStatus
+              ? REFUND_STATUS_META[order.refundSummary.latestRefundStatus]
+              : null;
 
             return (
               <article
@@ -232,6 +248,17 @@ export default function OrderHistoryPage() {
                       Đơn hàng #{order.id}
                     </Link>
                     <StatusBadge status={order.status} />
+                    {refundBadgeMeta && (
+                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${refundBadgeMeta.badge}`}>
+                        {refundBadgeMeta.label}
+                      </span>
+                    )}
+                    {canPay && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-amber-50 text-amber-700 border-amber-200">
+                        <Clock className="w-3 h-3" />
+                        <span>Chưa thanh toán</span>
+                      </span>
+                    )}
                   </div>
 
                   <span className="font-bold text-[#0B74E5] text-base sm:text-lg tabular-nums">
@@ -273,6 +300,27 @@ export default function OrderHistoryPage() {
                       <Eye className="w-3.5 h-3.5" />
                       <span>Xem chi tiết</span>
                     </Link>
+
+                    {canPay && (
+                      <Link
+                        to={`/orders/${order.id}?pay=1`}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0B74E5] hover:bg-[#0284C7] text-white text-xs font-semibold shadow-xs transition-colors"
+                      >
+                        <QrCode className="w-3.5 h-3.5" />
+                        <span>Thanh toán ngay</span>
+                      </Link>
+                    )}
+
+                    {canRequestRefund && (
+                      <button
+                        type="button"
+                        onClick={() => setRefundModalOrder(order)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        <Undo2 className="w-3.5 h-3.5" />
+                        <span>Yêu cầu hoàn tiền</span>
+                      </button>
+                    )}
 
                     {canReorder &&
                       (reviewStatusMap[order.id]?.isFullyReviewed ? (
@@ -319,6 +367,14 @@ export default function OrderHistoryPage() {
         order={reviewModalOrder}
         reviewStatus={reviewModalOrder ? reviewStatusMap[reviewModalOrder.id] : null}
         onCompleted={handleReviewCompleted}
+      />
+
+      <RefundRequestModal
+        open={Boolean(refundModalOrder)}
+        onClose={() => setRefundModalOrder(null)}
+        orderId={refundModalOrder?.id}
+        initialOrder={refundModalOrder}
+        onSubmitted={fetchOrders}
       />
     </div>
   );

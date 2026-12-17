@@ -62,7 +62,7 @@ export const findPage = async (filters, { page, limit }, db = prisma) => {
         db.payment.findMany({
             where,
             include: {
-                refund: true,
+                refunds: { orderBy: { id: "desc" } },
                 order: {
                     select: {
                         id: true,

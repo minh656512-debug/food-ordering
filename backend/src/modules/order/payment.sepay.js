@@ -3,13 +3,20 @@ import { ORDER_STATUS } from "../../common/constants/orderStatus.js";
 import { PAYMENT_STATUS } from "../../common/constants/paymentStatus.js";
 import AppError from "../../common/utils/AppError.js";
 
+export const SEPAY_EXPIRE_MINUTES = 5;
+
 /**
  * Lấy cấu hình SePay từ biến môi trường
  */
 export const getSepayConfig = () => ({
     apiKey: (process.env.SEPAY_API_KEY || "").trim(),
     bankName: (process.env.SEPAY_BANK_NAME || "MBBank").trim(),
-    accountNumber: (process.env.SEPAY_ACCOUNT_NUMBER || "0966517360").trim()
+    accountNumber: (process.env.SEPAY_ACCOUNT_NUMBER || "0966517360").trim(),
+    accountName: (
+        process.env.SEPAY_ACCOUNT_NAME ||
+        process.env.PAYMENT_ACCOUNT_NAME ||
+        "PHAN HOAI NAM"
+    ).trim()
 });
 
 /**

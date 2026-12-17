@@ -1,20 +1,16 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
   Banknote,
-  Check,
-  CheckCircle2,
   ChevronDown,
-  Copy,
   CreditCard,
   Loader2,
   MapPin,
   QrCode,
   ShoppingBag,
   Ticket,
-  X,
 } from 'lucide-react';
 import { menuApi } from '../../api/menuApi';
 import { orderApi } from '../../api/orderApi';
@@ -24,13 +20,17 @@ import {
   promotionApi,
   setSelectedVouchers,
 } from '../../api/promotionApi';
+import SepayPaymentModal from '../../components/customer/SepayPaymentModal';
 import { formatMoney } from '../../utils/formatMoney';
 import { clearAllDishPreferences, formatCartPreferencesSummary } from '../../utils/cartPreferences';
+import { buildActivePaymentSession } from '../../utils/paymentHelper';
 import { useAuth } from '../../hooks/useAuth';
+import { useToast } from '../../hooks/useToast';
 
 export default function CheckoutPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
 
   const [cart, setCart] = useState(null);
   const [loadingCart, setLoadingCart] = useState(true);
@@ -46,10 +46,6 @@ export default function CheckoutPage() {
   });
 
   const [activePayment, setActivePayment] = useState(null);
-  const [paymentSuccess, setPaymentSuccess] = useState(false);
-  const [scanMessage, setScanMessage] = useState('');
-  const [copied, setCopied] = useState('');
-  const pollTimerRef = useRef(null);
 
   // Tích hợp Voucher hai nguồn (tối đa 1 Voucher sàn + 1 Voucher cửa hàng)
   const [voucherInput, setVoucherInput] = useState('');
@@ -147,13 +143,6 @@ export default function CheckoutPage() {
       }
     };
     fetchCartAndVouchers();
-
-    return () => {
-      if (pollTimerRef.current) {
-        clearInterval(pollTimerRef.current);
-        pollTimerRef.current = null;
-      }
-    };
   }, []);
 
   const items = cart?.items || [];
@@ -189,67 +178,6 @@ export default function CheckoutPage() {
     setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
   };
 
-  const handleCopy = (text, field) => {
-    try {
-      navigator.clipboard?.writeText(text);
-      setCopied(field);
-      setTimeout(() => setCopied(''), 2000);
-    } catch {
-      // Ignore clipboard errors in restricted environments
-    }
-  };
-
-  const startPolling = (orderId, paymentId) => {
-    if (pollTimerRef.current) {
-      clearInterval(pollTimerRef.current);
-      pollTimerRef.current = null;
-    }
-
-    pollTimerRef.current = setInterval(async () => {
-      try {
-        const res = await orderApi.getOrderDetail(orderId);
-        const orderData = res.data;
-
-        const isPaid =
-          orderData?.paymentStatus === 'PAID' ||
-          orderData?.payment?.status === 'PAID';
-
-        if (isPaid) {
-          if (pollTimerRef.current) {
-            clearInterval(pollTimerRef.current);
-            pollTimerRef.current = null;
-          }
-          setPaymentSuccess(true);
-          setScanMessage('');
-          window.dispatchEvent(new CustomEvent('cart-sync', { detail: { count: 0, pulse: false } }));
-
-          setTimeout(() => {
-            navigate(`/orders/${orderId}`);
-          }, 2000);
-          return;
-        }
-
-        if (paymentId) {
-          const payRes = await orderApi.getPaymentStatus(paymentId);
-          if (payRes.data?.status === 'PAID') {
-            if (pollTimerRef.current) {
-              clearInterval(pollTimerRef.current);
-              pollTimerRef.current = null;
-            }
-            setPaymentSuccess(true);
-            setScanMessage('');
-            window.dispatchEvent(new CustomEvent('cart-sync', { detail: { count: 0, pulse: false } }));
-            setTimeout(() => {
-              navigate(`/orders/${orderId}`);
-            }, 2000);
-          }
-        }
-      } catch (err) {
-        setScanMessage(err?.message || 'Mất kết nối kiểm tra thanh toán, đang thử lại...');
-      }
-    }, 3000);
-  };
-
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
     if (!form.receiverName.trim() || !form.receiverPhone.trim() || !form.deliveryAddress.trim()) {
@@ -259,7 +187,6 @@ export default function CheckoutPage() {
 
     setPlacing(true);
     setError('');
-    setScanMessage('');
 
     try {
       const orderRes = await orderApi.placeOrder({
@@ -278,9 +205,9 @@ export default function CheckoutPage() {
       const orderId = orderData.id || orderData.orderId;
       clearAllDishPreferences();
       clearSelectedVoucherCode();
+      window.dispatchEvent(new CustomEvent('cart-sync', { detail: { count: 0, pulse: false } }));
 
       if (form.paymentMethod === 'COD') {
-        window.dispatchEvent(new CustomEvent('cart-sync', { detail: { count: 0, pulse: false } }));
         navigate(`/orders/${orderId}`);
         return;
       }
@@ -290,28 +217,16 @@ export default function CheckoutPage() {
         method: 'SEPAY',
       });
 
-      const payData = payRes.data;
-      const paymentId = payData?.payment?.id || orderData.payment?.id || orderId;
-      const payTotal = Math.round(Number(orderData.totalAmount ?? payableTotal));
-
-      const qrUrl =
-        payData?.qrUrl ||
-        payData?.qrCodeUrl ||
-        orderData?.qrUrl ||
-        `https://qr.sepay.vn/img?acc=0966517360&bank=MBBank&amount=${payTotal}&des=DH${orderId}`;
-
-      setActivePayment({
-        orderId,
-        paymentId,
-        totalAmount: payTotal,
-        qrUrl,
-        bankName: 'MBBank',
-        accountNumber: '0966517360',
-        accountName: 'PHAN HOAI NAM',
-        transferContent: `DH${orderId}`,
-      });
-
-      startPolling(orderId, paymentId);
+      setActivePayment(
+        buildActivePaymentSession({
+          order: {
+            ...orderData,
+            id: orderId,
+            totalAmount: orderData.totalAmount ?? payableTotal,
+          },
+          paymentResponse: payRes.data,
+        })
+      );
     } catch (err) {
       setError(err?.message || 'Không thể tạo đơn hàng. Vui lòng kiểm tra lại thông tin.');
     } finally {
@@ -320,14 +235,23 @@ export default function CheckoutPage() {
   };
 
   const handleCloseModal = () => {
-    if (pollTimerRef.current) {
-      clearInterval(pollTimerRef.current);
-      pollTimerRef.current = null;
-    }
     const orderId = activePayment?.orderId;
     setActivePayment(null);
     if (orderId) {
       navigate(`/orders/${orderId}`);
+    }
+  };
+
+  const handlePaymentExpired = ({ orderId } = {}) => {
+    const targetOrderId = orderId || activePayment?.orderId;
+    setActivePayment(null);
+    const expiredMsg =
+      'Mã QR thanh toán đã hết hạn sau 5 phút. Vui lòng bấm "Thanh toán ngay" để tạo mã QR mới.';
+    toast?.error(expiredMsg);
+    if (targetOrderId) {
+      navigate(`/orders/${targetOrderId}`, {
+        state: { qrExpiredNotice: expiredMsg },
+      });
     }
   };
 
@@ -740,176 +664,12 @@ export default function CheckoutPage() {
       )}
 
       {/* Modal Thanh toán VietQR SePay */}
-      {activePayment && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full border border-sky-100 shadow-2xl overflow-hidden max-h-[95vh] flex flex-col text-slate-900">
-            {paymentSuccess ? (
-              <div className="p-8 text-center space-y-5">
-                <div className="w-16 h-16 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200">
-                  <CheckCircle2 className="w-8 h-8" />
-                </div>
-
-                <div className="space-y-1">
-                  <div className="text-xs font-semibold text-emerald-700">Đã thanh toán thành công</div>
-                  <h2 className="text-xl font-bold text-slate-900">Xác nhận nhận tiền thành công</h2>
-                  <p className="text-xs text-slate-500">
-                    Hệ thống đã tự động ghi nhận chuyển khoản cho đơn hàng <strong>#{activePayment.orderId}</strong>.
-                  </p>
-                </div>
-
-                <div className="bg-[#F4F8FC] rounded-2xl p-4 text-xs space-y-2.5 border border-sky-100 text-left">
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500">Mã đơn hàng</span>
-                    <span className="font-mono font-semibold text-slate-900">#{activePayment.orderId}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500">Người thụ hưởng</span>
-                    <span className="font-semibold text-slate-900">PHAN HOAI NAM</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500">Số tiền thanh toán</span>
-                    <span className="font-bold text-emerald-600 tabular-nums">
-                      {formatMoney(activePayment.totalAmount)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500">Trạng thái</span>
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                      Đã thanh toán (PAID)
-                    </span>
-                  </div>
-                </div>
-
-                <p className="text-xs text-slate-400">
-                  Tự động chuyển tiếp đến trang đơn hàng sau 2 giây...
-                </p>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-                    navigate(`/orders/${activePayment.orderId}`);
-                  }}
-                  className="w-full py-3 px-4 text-sm font-semibold text-white bg-[#0B74E5] hover:bg-[#0284C7] rounded-full transition-colors cursor-pointer"
-                >
-                  Xem chi tiết đơn hàng
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="p-4 sm:p-5 border-b border-sky-100 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900">Quét mã VietQR để thanh toán</h3>
-                    <p className="text-xs text-slate-500">Đơn hàng #{activePayment.orderId}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleCloseModal}
-                    className="w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-sky-50 flex items-center justify-center transition-colors cursor-pointer"
-                    title="Đóng cửa sổ"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
-                  <div className="bg-[#F4F8FC] rounded-2xl border border-sky-100 p-4 flex flex-col items-center justify-center">
-                    <div className="w-56 bg-white rounded-xl p-2.5 border border-sky-100 shadow-xs">
-                      <img
-                        src={activePayment.qrUrl}
-                        alt={`Mã VietQR đơn hàng DH${activePayment.orderId}`}
-                        className="w-full h-auto object-contain block"
-                      />
-                    </div>
-                    <p className="text-xs text-slate-500 text-center mt-3">
-                      Quét bằng ứng dụng ngân hàng bất kỳ hoặc MoMo
-                    </p>
-                  </div>
-
-                  <div className="bg-[#F8FBFF] rounded-2xl border border-sky-100 divide-y divide-sky-100 text-xs">
-                    <div className="p-3 flex justify-between items-center">
-                      <span className="text-slate-500">Số tiền</span>
-                      <span className="font-bold text-[#0B74E5] text-sm tabular-nums">
-                        {formatMoney(activePayment.totalAmount)}
-                      </span>
-                    </div>
-
-                    <div className="p-3 flex justify-between items-center">
-                      <span className="text-slate-500">Nội dung chuyển</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-slate-900 bg-white border border-sky-100 px-2 py-0.5 rounded">
-                          {activePayment.transferContent}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(activePayment.transferContent, 'content')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#0B74E5] bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors cursor-pointer"
-                        >
-                          {copied === 'content' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                          {copied === 'content' ? 'Đã chép' : 'Sao chép'}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="p-3 flex justify-between items-center">
-                      <span className="text-slate-500">Ngân hàng</span>
-                      <span className="font-semibold text-slate-900">MBBank (Quân Đội)</span>
-                    </div>
-
-                    <div className="p-3 flex justify-between items-center">
-                      <span className="text-slate-500">Số tài khoản</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-semibold text-slate-900">
-                          {activePayment.accountNumber}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(activePayment.accountNumber, 'acc')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-600 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors cursor-pointer"
-                        >
-                          {copied === 'acc' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                          {copied === 'acc' ? 'Đã chép' : 'Sao chép'}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="p-3 flex justify-between items-center">
-                      <span className="text-slate-500">Chủ tài khoản</span>
-                      <span className="font-semibold text-slate-900">{activePayment.accountName}</span>
-                    </div>
-                  </div>
-
-                  {scanMessage && (
-                    <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-start gap-2">
-                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                      <span>{scanMessage}</span>
-                    </div>
-                  )}
-
-                  <div className="p-3 bg-sky-50/70 rounded-xl border border-sky-100 flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2 text-slate-700">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                      <span>Tự động xác nhận khi nhận được chuyển khoản</span>
-                    </div>
-                    <span className="text-[11px] text-slate-400 font-mono">3s/lần</span>
-                  </div>
-                </div>
-
-                <div className="p-4 border-t border-sky-100 bg-[#F8FBFF]">
-                  <button
-                    type="button"
-                    onClick={handleCloseModal}
-                    className="w-full py-2.5 px-4 text-xs font-semibold text-slate-700 hover:text-[#0B74E5] bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors cursor-pointer text-center"
-                  >
-                    Đóng và xem chi tiết đơn hàng
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      <SepayPaymentModal
+        payment={activePayment}
+        onClose={handleCloseModal}
+        onExpired={handlePaymentExpired}
+        onViewOrder={handleCloseModal}
+      />
     </div>
   );
 }

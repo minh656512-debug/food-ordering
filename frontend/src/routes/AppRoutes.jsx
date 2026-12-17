@@ -30,6 +30,7 @@ import OrderManagePage from '../pages/seller/OrderManagePage';
 import SellerOrderHistoryPage from '../pages/seller/OrderHistoryPage';
 import SellerPromotionManagePage from '../pages/seller/PromotionManagePage';
 import SellerReviewManagePage from '../pages/seller/ReviewManagePage';
+import SellerRefundManagePage from '../pages/seller/RefundManagePage';
 import RevenuePage from '../pages/seller/RevenuePage';
 
 import SellerApprovalPage from '../pages/admin/SellerApprovalPage';
@@ -37,6 +38,7 @@ import AccountManagePage from '../pages/admin/AccountManagePage';
 import CategoryManagePage from '../pages/admin/CategoryManagePage';
 import PromotionManagePage from '../pages/admin/PromotionManagePage';
 import AdminReviewManagePage from '../pages/admin/ReviewManagePage';
+import AdminRefundManagePage from '../pages/admin/RefundManagePage';
 import TransactionMonitorPage from '../pages/admin/TransactionMonitorPage';
 import StatisticPage from '../pages/admin/StatisticPage';
 
@@ -71,6 +73,7 @@ export default function AppRoutes() {
         <Route path="reviews" element={<SellerReviewManagePage />} />
         <Route path="orders" element={<OrderManagePage />} />
         <Route path="orders/history" element={<SellerOrderHistoryPage />} />
+        <Route path="refunds" element={<SellerRefundManagePage />} />
         <Route path="revenue" element={<RevenuePage />} />
       </Route>
 
@@ -80,6 +83,7 @@ export default function AppRoutes() {
         <Route path="categories" element={<CategoryManagePage />} />
         <Route path="promotions" element={<PromotionManagePage />} />
         <Route path="reviews" element={<AdminReviewManagePage />} />
+        <Route path="refunds" element={<AdminRefundManagePage />} />
         <Route path="transactions" element={<TransactionMonitorPage />} />
         <Route path="statistics" element={<StatisticPage />} />
       </Route>

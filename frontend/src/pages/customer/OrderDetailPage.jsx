@@ -1,13 +1,42 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Clock, CreditCard, MapPin, Phone, Star, User } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useParams, Link, useSearchParams, useLocation, useNavigate } from 'react-router-dom';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Loader2,
+  MapPin,
+  Phone,
+  QrCode,
+  Star,
+  Undo2,
+  User,
+} from 'lucide-react';
 import { orderApi } from '../../api/orderApi';
 import { reviewApi } from '../../api/reviewApi';
+import OrderRefundSection from '../../components/customer/OrderRefundSection';
+import RefundRequestModal from '../../components/customer/RefundRequestModal';
+import SepayPaymentModal from '../../components/customer/SepayPaymentModal';
 import OrderReviewModal from '../../components/reviews/OrderReviewModal';
+import { useToast } from '../../hooks/useToast';
 import { formatMoney } from '../../utils/formatMoney';
+import {
+  buildActivePaymentSession,
+  canPayOrder,
+  getOrderPaymentMethod,
+  getOrderPaymentStatus,
+  getPaymentMethodLabel,
+  getPaymentStatusMeta,
+} from '../../utils/paymentHelper';
 
 export default function OrderDetailPage() {
   const { id } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const toast = useToast();
 
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -15,25 +44,123 @@ export default function OrderDetailPage() {
   const [cancelling, setCancelling] = useState(false);
   const [reviewStatus, setReviewStatus] = useState(null);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [refundModalOpen, setRefundModalOpen] = useState(false);
+  const [activePayment, setActivePayment] = useState(null);
+  const [openingPayment, setOpeningPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState(() => location.state?.qrExpiredNotice || '');
+  const autoPayTriggeredRef = useRef(false);
+  const prevOrderIdRef = useRef(id);
+  const expiredNoticeRef = useRef(location.state?.qrExpiredNotice || '');
+  expiredNoticeRef.current = location.state?.qrExpiredNotice || '';
 
-  const fetchOrder = async () => {
-    setLoading(true);
+  const fetchOrder = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const res = await orderApi.getOrderDetail(id);
       setOrder(res.data);
+      setError('');
       if (res.data?.status === 'COMPLETED') {
         reviewApi.getOrderReviewStatus(id).then((r) => setReviewStatus(r.data)).catch(() => {});
       }
     } catch (err) {
-      setError(err?.message || 'Không thể tải chi tiết đơn hàng.');
+      if (!silent) {
+        setError(err?.message || 'Không thể tải chi tiết đơn hàng.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
+    const orderIdChanged = prevOrderIdRef.current !== id;
+    prevOrderIdRef.current = id;
+    autoPayTriggeredRef.current = false;
+    setActivePayment(null);
+    if (orderIdChanged && !expiredNoticeRef.current) {
+      setPaymentError('');
+    }
     fetchOrder();
-  }, [id]);
+  }, [id, fetchOrder]);
+
+  useEffect(() => {
+    if (location.state?.qrExpiredNotice) {
+      setPaymentError(location.state.qrExpiredNotice);
+      navigate(location.pathname + location.search, { replace: true, state: null });
+    }
+  }, [location.state, location.pathname, location.search, navigate]);
+
+  const handlePayNow = useCallback(async (targetOrder) => {
+    const target = targetOrder || order;
+    if (!target || !canPayOrder(target) || openingPayment) return;
+    const method = getOrderPaymentMethod(target) || 'SEPAY';
+    if (method === 'COD') return;
+
+    setOpeningPayment(true);
+    setPaymentError('');
+    try {
+      const payRes = await orderApi.createPayment({
+        orderId: Number(target.id),
+        method,
+      });
+      const payData = payRes?.data;
+      if (method === 'VNPAY' && payData?.paymentUrl) {
+        window.location.href = payData.paymentUrl;
+        return;
+      }
+      setActivePayment(
+        buildActivePaymentSession({
+          order: target,
+          paymentResponse: payData,
+        })
+      );
+    } catch (err) {
+      if (err?.errorCode === 'ALREADY_PAID') {
+        toast.success('Đơn hàng này đã được thanh toán.');
+        await fetchOrder({ silent: true });
+      } else if (err?.errorCode === 'ORDER_NOT_PAYABLE') {
+        const msg = err?.message || 'Đơn hàng hiện không thể thanh toán.';
+        setPaymentError(msg);
+        toast.error(msg);
+        await fetchOrder({ silent: true });
+      } else {
+        const msg = err?.message || 'Không thể khởi tạo thanh toán. Vui lòng thử lại.';
+        setPaymentError(msg);
+        toast.error(msg);
+      }
+    } finally {
+      setOpeningPayment(false);
+    }
+  }, [order, openingPayment, toast, fetchOrder]);
+
+  const handlePaymentExpired = useCallback(() => {
+    setActivePayment(null);
+    const expiredMsg =
+      'Mã QR thanh toán đã hết hạn sau 5 phút. Vui lòng bấm "Thanh toán ngay" để tạo mã QR mới.';
+    setPaymentError(expiredMsg);
+    toast?.error(expiredMsg);
+    fetchOrder({ silent: true });
+  }, [toast, fetchOrder]);
+
+  const paymentMethod = getOrderPaymentMethod(order);
+  const paymentStatus = getOrderPaymentStatus(order);
+  const paymentBadge = getPaymentStatusMeta(paymentStatus);
+  const canPay = canPayOrder(order);
+  const canRequestRefund = order?.refundSummary
+    ? Boolean(order.refundSummary.canRequestRefund)
+    : paymentStatus === 'PAID' && Number(order?.totalAmount || 0) > 0;
+
+  useEffect(() => {
+    if (
+      searchParams.get('pay') === '1' &&
+      order &&
+      canPayOrder(order) &&
+      !autoPayTriggeredRef.current
+    ) {
+      autoPayTriggeredRef.current = true;
+      setSearchParams({}, { replace: true });
+      handlePayNow(order);
+    }
+  }, [order?.id, order?.status, paymentStatus, paymentMethod, searchParams, setSearchParams, handlePayNow, order]);
 
   const handleCancel = async () => {
     if (!window.confirm('Bạn có chắc chắn muốn hủy đơn hàng này không?')) return;
@@ -79,8 +206,6 @@ export default function OrderDetailPage() {
     REJECTED: { text: 'Quán từ chối', color: 'bg-slate-100 text-slate-700 border-slate-200' },
   }[order.status] || { text: order.status, color: 'bg-slate-100 text-slate-700 border-slate-200' };
 
-  const isPaid = order.payment?.status === 'PAID';
-
   return (
     <div className="max-w-3xl mx-auto space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -109,34 +234,44 @@ export default function OrderDetailPage() {
       {/* Tình trạng thanh toán */}
       <div className="bg-white rounded-2xl border border-sky-100 p-5 shadow-[0_8px_24px_rgba(14,165,233,0.06)] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-100 text-[#0B74E5] flex items-center justify-center">
+          <span className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-100 text-[#0B74E5] flex items-center justify-center shrink-0">
             <CreditCard className="w-5 h-5" />
           </span>
           <div>
             <div className="text-xs text-slate-500 font-medium">Phương thức thanh toán</div>
             <div className="font-semibold text-slate-900 text-sm">
-              {order.payment?.method === 'MOMO'
-                ? 'MoMo / VietQR Napas 247'
-                : order.payment?.method === 'SEPAY'
-                  ? 'Chuyển khoản SePay VietQR'
-                  : order.payment?.method || 'Tiền mặt (COD)'}
+              {getPaymentMethodLabel(paymentMethod)}
             </div>
+            {canPay && (
+              <p className="text-xs text-amber-700 mt-0.5">
+                Đơn hàng đang chờ bạn hoàn tất thanh toán để quán xác nhận.
+              </p>
+            )}
           </div>
         </div>
         <div>
-          {isPaid ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-200">
+          <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border ${paymentBadge.className}`}>
+            {paymentBadge.key === 'PAID' || paymentBadge.key === 'REFUNDED' ? (
               <CheckCircle2 className="w-3.5 h-3.5" />
-              Đã thanh toán
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 text-xs font-semibold border border-amber-200">
+            ) : paymentBadge.key === 'FAILED' ? (
+              <AlertCircle className="w-3.5 h-3.5" />
+            ) : (
               <Clock className="w-3.5 h-3.5" />
-              Chưa thanh toán
-            </span>
-          )}
+            )}
+            <span>{paymentBadge.text}</span>
+          </span>
         </div>
       </div>
+
+      {paymentError && (
+        <div
+          role="alert"
+          className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-700 flex items-start gap-2.5"
+        >
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <span className="leading-relaxed">{paymentError}</span>
+        </div>
+      )}
 
       {/* Thông tin giao nhận */}
       <div className="bg-white rounded-2xl border border-sky-100 p-6 space-y-3 shadow-[0_8px_24px_rgba(14,165,233,0.06)]">
@@ -250,16 +385,50 @@ export default function OrderDetailPage() {
         </div>
       </div>
 
-      {order.status === 'PENDING' && (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={handleCancel}
-            disabled={cancelling}
-            className="px-4 py-2.5 rounded-xl border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            {cancelling ? 'Đang hủy...' : 'Hủy đơn hàng này'}
-          </button>
+      <OrderRefundSection
+        refunds={order.refunds || (order.refund ? [order.refund] : [])}
+        onChanged={() => fetchOrder({ silent: true })}
+      />
+
+      {(order.status === 'PENDING' || canRequestRefund) && (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {order.status === 'PENDING' && (
+            <button
+              type="button"
+              onClick={handleCancel}
+              disabled={cancelling || openingPayment}
+              className="px-4 py-2.5 rounded-xl border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              {cancelling ? 'Đang hủy...' : 'Hủy đơn hàng này'}
+            </button>
+          )}
+
+          {order.status === 'PENDING' && canPay && (
+            <button
+              type="button"
+              onClick={() => handlePayNow(order)}
+              disabled={openingPayment || cancelling}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0B74E5] to-[#0EA5E9] hover:from-[#0284C7] hover:to-[#0B74E5] text-white text-xs font-semibold shadow-[0_8px_20px_rgba(11,116,229,0.28)] transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              {openingPayment ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <QrCode className="w-4 h-4" />
+              )}
+              <span>{openingPayment ? 'Đang tạo mã QR...' : 'Thanh toán ngay'}</span>
+            </button>
+          )}
+
+          {canRequestRefund && (
+            <button
+              type="button"
+              onClick={() => setRefundModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <Undo2 className="w-4 h-4" />
+              <span>Yêu cầu hoàn tiền</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -289,6 +458,34 @@ export default function OrderDetailPage() {
         order={order}
         reviewStatus={reviewStatus}
         onCompleted={fetchOrder}
+      />
+
+      <RefundRequestModal
+        open={refundModalOpen}
+        onClose={() => setRefundModalOpen(false)}
+        orderId={order.id}
+        initialOrder={order}
+        onSubmitted={() => fetchOrder({ silent: true })}
+      />
+
+      <SepayPaymentModal
+        payment={activePayment}
+        closeButtonLabel="Đóng (thanh toán sau)"
+        successButtonLabel="Quay lại chi tiết đơn hàng"
+        autoAdvanceMessage="Tự động đóng cửa sổ sau 2 giây..."
+        onPaid={() => {
+          toast.success(`Thanh toán thành công đơn hàng #${order.id}`);
+          fetchOrder({ silent: true });
+        }}
+        onClose={() => {
+          setActivePayment(null);
+          fetchOrder({ silent: true });
+        }}
+        onExpired={handlePaymentExpired}
+        onViewOrder={() => {
+          setActivePayment(null);
+          fetchOrder({ silent: true });
+        }}
       />
     </div>
   );

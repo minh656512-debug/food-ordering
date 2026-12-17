@@ -6,6 +6,7 @@ import {
   createMockHttpError,
 } from '../mocks/mockSessionStore.js';
 import { buildMockOrder, normalizeOrder } from './orderApi.js';
+import { getMockRefundsForOrder } from './refundApi.js';
 
 import {
   DISH_IMAGES_KEY,
@@ -683,6 +684,10 @@ export const sellerApi = {
               storeDiscountCost: raw.summary?.storeDiscountCost,
               commissionableRevenue: raw.summary?.commissionableRevenue,
               platformCommission: raw.summary?.platformCommission,
+              refundedAmount: raw.summary?.refundedAmount ?? 0,
+              storeRefundedAmount: raw.summary?.storeRefundedAmount ?? 0,
+              commissionAdjusted: raw.summary?.commissionAdjusted ?? 0,
+              refundCount: raw.summary?.refundCount ?? 0,
               commissionRate: raw.summary?.commissionRate ?? 3,
               totalOrders: raw.summary?.totalOrders || 0,
               averageOrderValue: raw.summary?.averageOrderValue || 0,
@@ -706,6 +711,9 @@ export const sellerApi = {
           return dStr >= from && dStr <= to;
         });
 
+        const getConfirmedRefunds = (order) =>
+          getMockRefundsForOrder(order.id).filter((r) => r.status === 'REFUNDED');
+
         const completedPaid = periodOrders.filter((o) => {
           if (o.status !== 'COMPLETED') return false;
           const p = s.payments.find((pay) => pay.orderId === o.id);
@@ -716,12 +724,26 @@ export const sellerApi = {
           (o) => o.status === 'CANCELLED' || o.status === 'REJECTED'
         ).length;
         const evalOrderFinancials = (o) => {
+          const confirmed = getConfirmedRefunds(o);
+          const refundedFood = confirmed.reduce(
+            (sum, r) => sum + Number(r.refundFoodAmount ?? r.approvedAmount ?? r.amount ?? 0),
+            0
+          );
+          const refundedCommBase = confirmed.reduce(
+            (sum, r) =>
+              sum +
+              Number(
+                r.commissionableRefundBase ?? r.refundFoodAmount ?? r.approvedAmount ?? r.amount ?? 0
+              ),
+            0
+          );
+
           const itemsSum = (o.items || []).reduce(
             (sum, it) => sum + Number(it.price || 0) * Number(it.quantity || 0),
             0
           );
           const shippingFee = Math.max(0, Number(o.shippingFee || 0));
-          const foodSubtotal =
+          const rawFoodSubtotal =
             Number(o.foodSubtotal || 0) > 0
               ? Number(o.foodSubtotal)
               : itemsSum > 0
@@ -730,6 +752,7 @@ export const sellerApi = {
                     0,
                     Number(o.totalAmount || 0) + Number(o.platformDiscountAmount || 0) - shippingFee
                   );
+          const foodSubtotal = Math.max(0, rawFoodSubtotal - refundedFood);
           const platformDiscount = Math.max(0, Number(o.platformDiscountAmount || 0));
           const storeDiscount =
             o.storeDiscountAmount !== undefined && o.storeDiscountAmount !== null
@@ -737,12 +760,38 @@ export const sellerApi = {
               : itemsSum > 0
                 ? Math.max(0, itemsSum + shippingFee - Number(o.totalAmount || 0) - platformDiscount)
                 : 0;
-          const commissionable = Math.max(0, foodSubtotal - storeDiscount);
+          const rawCommissionable = Math.max(0, rawFoodSubtotal - storeDiscount);
+          const commissionable = Math.max(0, rawCommissionable - refundedCommBase);
           const rate = o.commissionRate !== undefined && o.commissionRate !== null ? Number(o.commissionRate) : 3;
           const platformCommission = Math.round((commissionable * rate) / 100);
           const storeNet = Math.max(0, commissionable - platformCommission);
           return { foodSubtotal, storeDiscount, commissionable, platformCommission, storeNet };
         };
+
+        const allConfirmedRefundsInPeriod = periodOrders.flatMap(getConfirmedRefunds);
+        const legacyRefundedOrders = periodOrders.filter((o) => {
+          const p = s.payments.find((pay) => pay.orderId === o.id);
+          return (p?.status === 'REFUNDED' || s.localApprovedRefunds[o.id]) && getConfirmedRefunds(o).length === 0;
+        });
+        const refundedAmount =
+          allConfirmedRefundsInPeriod.reduce(
+            (sum, r) => sum + Number(r.approvedAmount ?? r.amount ?? 0),
+            0
+          ) +
+          legacyRefundedOrders.reduce((sum, o) => {
+            const p = s.payments.find((pay) => pay.orderId === o.id);
+            const r = s.refunds.find((x) => x.paymentId === p?.id);
+            return sum + Number(s.localApprovedRefunds[o.id]?.amount ?? r?.amount ?? o.totalAmount ?? 0);
+          }, 0);
+        const storeRefundedAmount = allConfirmedRefundsInPeriod.reduce(
+          (sum, r) => sum + Number(r.storeRefundAmount ?? 0),
+          0
+        );
+        const commissionAdjusted = allConfirmedRefundsInPeriod.reduce(
+          (sum, r) => sum + Number(r.commissionAdjustment ?? 0),
+          0
+        );
+        const refundCount = allConfirmedRefundsInPeriod.length + legacyRefundedOrders.length;
 
         const financials = completedPaid.map((o) => ({ order: o, ...evalOrderFinancials(o) }));
         const grossFoodRevenue = financials.reduce((sum, f) => sum + f.foodSubtotal, 0);
@@ -779,9 +828,23 @@ export const sellerApi = {
             cur.revenue += Number(it.price || 0) * Number(it.quantity || 0);
             dishStats.set(it.dishId, cur);
           });
+          getConfirmedRefunds(o).forEach((rf) => {
+            (rf.refundItems || []).forEach((it) => {
+              const entry = dishStats.get(Number(it.dishId));
+              if (!entry) return;
+              const qty = Math.max(0, Number(it.quantity || 0));
+              const amt =
+                Number(it.amount || 0) > 0
+                  ? Number(it.amount)
+                  : Number(it.unitPrice || 0) * qty;
+              entry.quantity = Math.max(0, entry.quantity - qty);
+              entry.revenue = Math.max(0, entry.revenue - amt);
+            });
+          });
         });
 
         const topDishes = [...dishStats.values()]
+          .filter((d) => d.quantity > 0 || d.revenue > 0)
           .map((d) => ({
             ...d,
             averagePrice: d.quantity > 0 ? Math.round(d.revenue / d.quantity) : 0,
@@ -800,6 +863,10 @@ export const sellerApi = {
               storeDiscountCost,
               commissionableRevenue,
               platformCommission,
+              refundedAmount,
+              storeRefundedAmount,
+              commissionAdjusted,
+              refundCount,
               commissionRate: 3,
               totalOrders,
               averageOrderValue,

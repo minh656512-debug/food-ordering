@@ -9,11 +9,13 @@ import {
   FilePlus2,
   MessageSquare,
   Ticket,
+  Undo2,
 } from 'lucide-react';
 import Sidebar from '../components/layout/Sidebar';
 
 const sellerLinks = [
   { to: '/seller/orders', label: 'Quản lý đơn hàng', Icon: ClipboardList },
+  { to: '/seller/refunds', label: 'Quản lý hoàn tiền', Icon: Undo2 },
   { to: '/seller/menu', label: 'Quản lý thực đơn', Icon: UtensilsCrossed },
   { to: '/seller/promotions', label: 'Khuyến mãi cửa hàng', Icon: Ticket },
   { to: '/seller/reviews', label: 'Quản lý đánh giá', Icon: MessageSquare },

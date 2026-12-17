@@ -6,6 +6,7 @@ import {
   isNetworkFallbackError,
   createMockHttpError,
 } from '../mocks/mockSessionStore.js';
+import { getMockRefundsForOrder } from './refundApi.js';
 
 const CATEGORY_META_KEY = 'foodorder_category_meta';
 
@@ -195,17 +196,55 @@ function evaluateMockOrderCommission(order, s) {
         ? Math.max(0, itemsSum + shippingFee - totalAmount - platformDiscountAmount)
         : 0;
   const rawCommissionable = Math.max(0, foodSubtotal - storeDiscountAmount);
+  const confirmedWorkflowRefunds = getMockRefundsForOrder(order.id).filter(
+    (r) => r.status === 'REFUNDED'
+  );
   const ref = s.refunds.find((r) => (pay ? r.paymentId === pay.id : r.orderId === order.id));
   const refundedAmount =
-    paymentStatus === 'REFUNDED'
-      ? Number(s.localApprovedRefunds[order.id]?.amount ?? ref?.amount ?? totalAmount)
-      : 0;
-  const isEligible = order.status === 'COMPLETED' && paymentStatus === 'PAID' && refundedAmount === 0;
+    confirmedWorkflowRefunds.length > 0
+      ? confirmedWorkflowRefunds.reduce(
+          (sum, r) => sum + Math.max(0, Number(r.approvedAmount ?? r.amount ?? 0)),
+          0
+        )
+      : paymentStatus === 'REFUNDED'
+        ? Number(s.localApprovedRefunds[order.id]?.amount ?? ref?.amount ?? totalAmount)
+        : 0;
+  const confirmedCommissionableRefund = confirmedWorkflowRefunds.reduce(
+    (sum, r) =>
+      sum +
+      Math.max(
+        0,
+        Number(r.commissionableRefundBase ?? r.refundFoodAmount ?? r.approvedAmount ?? r.amount ?? 0)
+      ),
+    0
+  );
+  const confirmedFoodRefund =
+    confirmedWorkflowRefunds.length > 0
+      ? confirmedWorkflowRefunds.reduce(
+          (sum, r) =>
+            sum + Math.max(0, Number(r.refundFoodAmount ?? r.approvedAmount ?? r.amount ?? 0)),
+          0
+        )
+      : paymentStatus === 'REFUNDED'
+        ? refundedAmount
+        : 0;
+  const confirmedRefundCount =
+    confirmedWorkflowRefunds.length > 0
+      ? confirmedWorkflowRefunds.length
+      : refundedAmount > 0
+        ? 1
+        : 0;
+
+  const isEligible = order.status === 'COMPLETED' && paymentStatus === 'PAID';
   const commissionRate =
     order.commissionRate !== undefined && order.commissionRate !== null
       ? Number(order.commissionRate)
       : DEFAULT_COMMISSION_RATE;
-  const commissionableRevenue = isEligible ? rawCommissionable : 0;
+  const commissionableRevenue = isEligible
+    ? Math.max(0, rawCommissionable - confirmedCommissionableRefund)
+    : 0;
+  const netFoodSubtotal = isEligible ? Math.max(0, foodSubtotal - confirmedFoodRefund) : 0;
+  const netTotalAmount = isEligible ? Math.max(0, totalAmount - refundedAmount) : 0;
   const platformCommission = isEligible
     ? Math.round((commissionableRevenue * commissionRate) / 100)
     : 0;
@@ -220,15 +259,19 @@ function evaluateMockOrderCommission(order, s) {
     shopName: sh?.name || '—',
     customerName: cust?.fullName || order.receiverName || 'Khách lẻ',
     foodSubtotal,
+    netFoodSubtotal,
     storeDiscountAmount,
     platformDiscountAmount,
     shippingFee,
     totalAmount,
+    netTotalAmount,
     commissionableRevenue,
     commissionRate,
     platformCommission,
     storeNetEarnings,
     refundedAmount,
+    confirmedFoodRefund,
+    confirmedRefundCount,
     isEligible,
     paymentMethod: pay?.method || null,
     paymentStatus,
@@ -285,10 +328,10 @@ function buildMockCommissionBundle(orders, s, groupBy = 'day') {
   orderRows.forEach((r) => {
     if (r.refundedAmount > 0) {
       overview.totalRefunded += r.refundedAmount;
-      overview.refundCount += 1;
+      overview.refundCount += r.confirmedRefundCount || 1;
     }
     if (r.isEligible) {
-      overview.totalFoodRevenue += r.foodSubtotal;
+      overview.totalFoodRevenue += r.netFoodSubtotal;
       overview.commissionableRevenue += r.commissionableRevenue;
       overview.platformCommission += r.platformCommission;
       overview.storeNetEarnings += r.storeNetEarnings;
@@ -308,7 +351,7 @@ function buildMockCommissionBundle(orders, s, groupBy = 'day') {
       eligibleOrders: 0,
     };
     if (r.isEligible) {
-      pt.foodRevenue += r.foodSubtotal;
+      pt.foodRevenue += r.netFoodSubtotal;
       pt.commissionableRevenue += r.commissionableRevenue;
       pt.platformCommission += r.platformCommission;
       pt.storeNetEarnings += r.storeNetEarnings;
@@ -324,7 +367,7 @@ function buildMockCommissionBundle(orders, s, groupBy = 'day') {
       if (r.status === 'COMPLETED') st.completedOrders += 1;
       if (r.isEligible) {
         st.eligibleOrders += 1;
-        st.foodRevenue += r.foodSubtotal;
+        st.foodRevenue += r.netFoodSubtotal;
         st.commissionableRevenue += r.commissionableRevenue;
         st.platformCommission += r.platformCommission;
         st.storeNetEarnings += r.storeNetEarnings;
@@ -403,6 +446,25 @@ function computeMockStatistics({ groupBy = 'day', startDate, endDate, from, to, 
     (byStatus.PREPARING || 0) +
     (byStatus.DELIVERING || 0);
 
+  const getConfirmedRefundInfo = (order) => {
+    const workflow = getMockRefundsForOrder(order.id).filter((r) => r.status === 'REFUNDED');
+    if (workflow.length > 0) {
+      return {
+        amount: workflow.reduce((sum, r) => sum + Number(r.approvedAmount ?? r.amount ?? 0), 0),
+        count: workflow.length,
+      };
+    }
+    if (getMockPaymentStatus(order, s) === 'REFUNDED') {
+      const p = s.payments.find((pay) => pay.orderId === order.id);
+      const ref = s.refunds.find((r) => (p ? r.paymentId === p.id : r.orderId === order.id));
+      return {
+        amount: Number(s.localApprovedRefunds[order.id]?.amount ?? ref?.amount ?? order.totalAmount ?? 0),
+        count: 1,
+      };
+    }
+    return { amount: 0, count: 0 };
+  };
+
   const summarizeRevenue = (list) => {
     const completedPaid = list.filter(
       (o) => o.status === 'COMPLETED' && getMockPaymentStatus(o, s) === 'PAID'
@@ -410,21 +472,28 @@ function computeMockStatistics({ groupBy = 'day', startDate, endDate, from, to, 
     const paidValid = list.filter(
       (o) => o.status !== 'CANCELLED' && o.status !== 'REJECTED' && getMockPaymentStatus(o, s) === 'PAID'
     );
-    const netRevenue = completedPaid.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
-    const paidRevenue = paidValid.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
-    const refundedOrders = list.filter((o) => getMockPaymentStatus(o, s) === 'REFUNDED');
-    const totalRefunded = refundedOrders.reduce((sum, o) => {
-      const ref = s.refunds.find((r) => {
-        const p = s.payments.find((pay) => pay.id === r.paymentId);
-        return p?.orderId === o.id;
-      });
-      return sum + Number(s.localApprovedRefunds[o.id]?.amount ?? ref?.amount ?? o.totalAmount ?? 0);
-    }, 0);
+    const netRevenue = completedPaid.reduce(
+      (sum, o) => sum + Math.max(0, Number(o.totalAmount || 0) - getConfirmedRefundInfo(o).amount),
+      0
+    );
+    const paidRevenue = paidValid.reduce(
+      (sum, o) => sum + Math.max(0, Number(o.totalAmount || 0) - getConfirmedRefundInfo(o).amount),
+      0
+    );
+    let totalRefunded = 0;
+    let refundCount = 0;
+    list.forEach((o) => {
+      const info = getConfirmedRefundInfo(o);
+      if (info.amount > 0) {
+        totalRefunded += info.amount;
+        refundCount += info.count;
+      }
+    });
     return {
       netRevenue,
       paidRevenue,
       totalRefunded,
-      refundCount: refundedOrders.length,
+      refundCount,
       grossRevenue: netRevenue + totalRefunded,
       completedOrders: completedPaid.length,
     };
@@ -453,11 +522,12 @@ function computeMockStatistics({ groupBy = 'day', startDate, endDate, from, to, 
     if (o.status === 'COMPLETED') cur.completedOrders += 1;
     if (o.status === 'CANCELLED' || o.status === 'REJECTED') cur.cancelledOrders += 1;
     const pStatus = getMockPaymentStatus(o, s);
+    const refInfo = getConfirmedRefundInfo(o);
     if (o.status === 'COMPLETED' && pStatus === 'PAID') {
-      cur.netRevenue += Number(o.totalAmount || 0);
+      cur.netRevenue += Math.max(0, Number(o.totalAmount || 0) - refInfo.amount);
     }
-    if (pStatus === 'REFUNDED') {
-      cur.refundedAmount += Number(o.totalAmount || 0);
+    if (refInfo.amount > 0) {
+      cur.refundedAmount += refInfo.amount;
     }
     cur.grossRevenue = cur.netRevenue + cur.refundedAmount;
     dailyMap.set(day, cur);
@@ -513,7 +583,10 @@ function computeMockStatistics({ groupBy = 'day', startDate, endDate, from, to, 
       const completed = shOrders.filter((o) => o.status === 'COMPLETED');
       const rev = completed
         .filter((o) => getMockPaymentStatus(o, s) === 'PAID')
-        .reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+        .reduce(
+          (sum, o) => sum + Math.max(0, Number(o.totalAmount || 0) - getConfirmedRefundInfo(o).amount),
+          0
+        );
       return {
         shopId: sh.id,
         name: sh.name,

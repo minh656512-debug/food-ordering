@@ -392,9 +392,20 @@ export default function RevenuePage() {
                 {formatMoney(summary.totalRevenue)}
               </strong>
             </span>
+            {Number(summary.refundedAmount || 0) > 0 && (
+              <span>
+                Đã hoàn trả khách:{' '}
+                <strong className="text-rose-600 tabular-nums">
+                  -{formatMoney(summary.refundedAmount)}
+                </strong>
+                {summary.refundCount > 0 && (
+                  <span className="ml-1 text-slate-500">({summary.refundCount} GD)</span>
+                )}
+              </span>
+            )}
           </div>
           <span className="text-[11px] text-slate-500">
-            Hoa hồng sàn FoodOrder VN (3%) tính trên doanh thu món ăn sau giảm giá cửa hàng. Voucher sàn tài trợ không trừ vào doanh thu cửa hàng.
+            Hoa hồng sàn FoodOrder VN (3%) tính trên doanh thu món ăn sau giảm giá cửa hàng. Các khoản hoàn tiền đã được Admin xác minh được tự động khấu trừ.
           </span>
         </div>
       )}
