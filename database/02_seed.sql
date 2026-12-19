@@ -73,6 +73,58 @@ INSERT INTO MON_AN (MaMonAn, TenMonAn, MoTa, GiaBan, HinhAnh, TrangThai, DANH_MU
 (21, 'Bún riêu cua',            'Món theo mùa, hiện tạm ngừng bán',                   50000, '/database/anh/bun-rieu.jpg',         'UNAVAILABLE', 2, 2);
 
 -- ---------------------------------------------------------------------
+-- DỮ LIỆU MỞ RỘNG: thêm 3 người bán, 3 cửa hàng (đều OPEN) và 30 món ăn (mã 22..51)
+-- Mật khẩu 3 tài khoản người bán mới giống các tài khoản mẫu ở trên.
+-- Món dùng danh mục cấp 1 (mã 1..5).
+-- ---------------------------------------------------------------------
+INSERT INTO TAI_KHOAN (MaTaiKhoan, TenDangNhap, MatKhau, VaiTro, TrangThai, NgayTao) VALUES
+(8, 'nb_thao', '$2b$10$8Q5pKwLRV./zCgPXcndfqOO/MvgJOr4ie8tiGYAi0j5GX.zNyvV/G', 'SELLER', 'ACTIVE', '2026-11-07 08:00:00'),
+(9, 'nb_quang', '$2b$10$8Q5pKwLRV./zCgPXcndfqOO/MvgJOr4ie8tiGYAi0j5GX.zNyvV/G', 'SELLER', 'ACTIVE', '2026-11-08 08:00:00'),
+(10, 'nb_mai', '$2b$10$8Q5pKwLRV./zCgPXcndfqOO/MvgJOr4ie8tiGYAi0j5GX.zNyvV/G', 'SELLER', 'ACTIVE', '2026-11-09 08:00:00');
+
+INSERT INTO NGUOI_BAN (MaNguoiBan, HoTen, Email, SoDienThoai, TAI_KHOANMaTaiKhoan) VALUES
+(4, 'Nguyễn Thị Thảo', 'thao.nguyen@example.com', '0902000004', 8),
+(5, 'Trần Minh Quang', 'quang.tran@example.com', '0902000005', 9),
+(6, 'Bùi Ngọc Mai', 'mai.bui@example.com', '0902000008', 10);
+
+INSERT INTO CUA_HANG (MaCuaHang, TenCuaHang, DiaChi, SoDienThoai, MoTa, GioMoCua, TrangThai, LyDoTuChoi, NgayTao, NGUOI_BANMaNguoiBan) VALUES
+(4, 'Bún Chả Phố Cổ', '18 Hàng Quạt, Hoàn Kiếm, Hà Nội', '0243000004', 'Bún chả nướng than hoa, nem cua bể và các món bún Hà Nội.', '08:00 - 21:00', 'OPEN', NULL, '2026-11-07 09:00:00', 4),
+(5, 'Bánh Mì Nóng Giòn', '56 Nguyễn Chí Thanh, Đống Đa, Hà Nội', '0243000005', 'Bánh mì nướng giòn mỗi sáng, nhân đa dạng, kèm cà phê.', '06:00 - 20:00', 'OPEN', NULL, '2026-11-08 09:00:00', 5),
+(6, 'Chè Ba Miền', '77 Giảng Võ, Ba Đình, Hà Nội', '0243000008', 'Chè ba miền, sữa chua và bánh ngọt làm trong ngày.', '10:00 - 22:00', 'OPEN', NULL, '2026-11-09 09:00:00', 6);
+
+INSERT INTO MON_AN (MaMonAn, TenMonAn, MoTa, GiaBan, HinhAnh, TrangThai, DANH_MUCMaDanhMuc, CUA_HANGMaCuaHang) VALUES
+(22, 'Bún chả đặc biệt', 'Chả miếng, chả viên, nem rán, bún lá, nước chấm chua ngọt', 65000, '/database/anh/bun-cha-dac-biet.jpg', 'AVAILABLE', 2, 4),
+(23, 'Bún chả thường', 'Chả nướng than hoa, bún lá, rau sống', 50000, '/database/anh/bun-cha-thuong.jpg', 'AVAILABLE', 2, 4),
+(24, 'Bún nem rán', 'Nem rán giòn 3 cái, bún, rau thơm, nước chấm', 50000, '/database/anh/bun-nem-ran.jpg', 'AVAILABLE', 2, 4),
+(25, 'Nem rán đặc biệt', 'Nem rán đặc biệt, 4 cái/phần', 35000, '/database/anh/nem-ran-dac-biet.jpg', 'AVAILABLE', 4, 4),
+(26, 'Nem cua bể', 'Nem cua bể nhân thịt, miến, mộc nhĩ, 4 cái/phần', 45000, '/database/anh/nem-cua-be.jpg', 'AVAILABLE', 4, 4),
+(27, 'Bún thang', 'Gà xé, trứng thái chỉ, giò lụa, nước dùng thanh (món theo mùa)', 55000, '/database/anh/bun-thang.jpg', 'UNAVAILABLE', 2, 4),
+(28, 'Trà chanh', 'Trà chanh tươi mát', 15000, '/database/anh/tra-chanh.jpg', 'AVAILABLE', 3, 4),
+(29, 'Nước mía', 'Nước mía ép tươi, thêm quất', 15000, '/database/anh/nuoc-mia.jpg', 'AVAILABLE', 3, 4),
+(30, 'Bún ốc', 'Bún ốc nguội, chuối xanh, tía tô, nước dùng chua nhẹ', 50000, '/database/anh/bun-oc.jpg', 'AVAILABLE', 2, 4),
+(31, 'Nước mơ', 'Nước mơ ngâm đường phèn, thêm đá', 18000, '/database/anh/nuoc-mo.jpg', 'AVAILABLE', 3, 4),
+(32, 'Bánh mì pate trứng', 'Pate gan, trứng ốp la, dưa chuột, rau mùi', 25000, '/database/anh/banh-mi-pate-trung.wepb', 'AVAILABLE', 4, 5),
+(33, 'Bánh mì thịt nướng', 'Thịt nướng sả, đồ chua, sốt đặc biệt', 30000, '/database/anh/banh-mi-thit-nuong.jpg', 'AVAILABLE', 4, 5),
+(34, 'Bánh mì xíu mại', 'Xíu mại sốt cà, hành phi, rau thơm', 30000, '/database/anh/banh-mi-xiu-mai.jpg', 'AVAILABLE', 4, 5),
+(35, 'Bánh mì chả cá', 'Chả cá chiên, dưa góp, rau răm', 28000, '/database/anh/banh-mi-cha-ca.jpg', 'AVAILABLE', 4, 5),
+(36, 'Bánh mì xúc xích trứng', 'Xúc xích, trứng ốp la, tương ớt', 32000, '/database/anh/banh-mi-xuc-xich-trung.jpg', 'AVAILABLE', 4, 5),
+(37, 'Bánh mì heo quay', 'Heo quay da giòn, đồ chua, nước sốt', 35000, '/database/anh/banh-mi-heo-quay.jpg', 'AVAILABLE', 4, 5),
+(38, 'Sữa đậu nành', 'Sữa đậu nành nóng hoặc lạnh', 12000, '/database/anh/sua-dau-nanh.jpg', 'AVAILABLE', 3, 5),
+(39, 'Cà phê đen đá', 'Cà phê phin đậm vị', 18000, '/database/anh/ca-phe-den-da.jpg', 'AVAILABLE', 3, 5),
+(40, 'Bạc xỉu', 'Cà phê pha nhiều sữa, ít đắng', 25000, '/database/anh/bac-xiu.webp', 'AVAILABLE', 3, 5),
+(41, 'Cà phê muối', 'Cà phê kem muối béo mặn nhẹ', 28000, '/database/anh/ca-phe-muoi.jpg', 'AVAILABLE', 3, 5),
+(42, 'Chè khúc bạch', 'Khúc bạch, nhãn, hạnh nhân', 25000, '/database/anh/che-khuc-bach-vung-mien.webp', 'AVAILABLE', 5, 6),
+(43, 'Chè thái', 'Trái cây, thạch, nước cốt dừa', 25000, '/database/anh/che-thai.jpg', 'AVAILABLE', 5, 6),
+(44, 'Chè đậu xanh', 'Đậu xanh nấu nhừ, nước cốt dừa', 18000, '/database/anh/che-dau-xanh.jpg', 'AVAILABLE', 5, 6),
+(45, 'Chè bà ba', 'Khoai lang, khoai mì, bột báng, nước cốt dừa', 22000, '/database/anh/che-ba-ba.jpg', 'AVAILABLE', 5, 6),
+(46, 'Chè sương sa hạt lựu', 'Sương sa, hạt lựu, nước cốt dừa', 25000, '/database/anh/che-suong-sa-hat-luu.jpg', 'AVAILABLE', 5, 6),
+(47, 'Chè dưỡng nhan', 'Tuyết yến, táo đỏ, kỷ tử, nhãn nhục', 32000, '/database/anh/che-duong-nhan.jpg', 'AVAILABLE', 5, 6),
+(48, 'Sữa chua nếp cẩm', 'Sữa chua tự làm, nếp cẩm dẻo', 25000, '/database/anh/sua-chua-nep-cam.webp', 'AVAILABLE', 5, 6),
+(49, 'Sữa chua trân châu', 'Sữa chua, trân châu đường đen', 25000, '/database/anh/sua-chua-tran-chau.jpg', 'AVAILABLE', 5, 6),
+(50, 'Bánh flan caramel', 'Flan caramel mềm mịn', 18000, '/database/anh/banh-flan.webp', 'AVAILABLE', 5, 6),
+(51, 'Bánh bò nướng', 'Bánh bò nướng rễ tre, nước cốt dừa', 20000, '/database/anh/banh-bo-nuong.jpg', 'AVAILABLE', 5, 6);
+
+-- ---------------------------------------------------------------------
 -- GIO_HANG: khách 1 có 2 món (cửa hàng 2), khách 2 giỏ trống, khách 3 có 2 món (cửa hàng 1)
 -- ---------------------------------------------------------------------
 INSERT INTO GIO_HANG (MaGioHang, TongTamTinh, KHACH_HANGMaKhachHang) VALUES
