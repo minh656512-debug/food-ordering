@@ -38,3 +38,12 @@ export const changePasswordSchema = z
         path: ["newPassword"],
         message: "Mật khẩu mới phải khác mật khẩu hiện tại"
     });
+
+export const updateAvatarSchema = z.object({
+    avatar: z
+        .string()
+        .trim()
+        .max(500, "Đường dẫn ảnh đại diện tối đa 500 ký tự")
+        .nullable()
+        .optional()
+});

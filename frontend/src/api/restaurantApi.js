@@ -334,7 +334,40 @@ export const restaurantApi = {
         };
       }
     );
-    return res?.data ? { ...res, data: mergeShopWithMedia(res.data) } : res;
+    return USE_MOCK && res?.data ? { ...res, data: mergeShopWithMedia(res.data) } : res;
+  },
+
+  async getFollowedRestaurants() {
+    if (USE_MOCK) {
+      try {
+        const raw = JSON.parse(localStorage.getItem('foodorder_followed_restaurants') || '[]');
+        const shopIds = Array.isArray(raw) ? raw.map(Number).filter(Boolean) : [];
+        return { success: true, data: { shopIds, items: [] } };
+      } catch {
+        return { success: true, data: { shopIds: [], items: [] } };
+      }
+    }
+    return axiosClient.get('/restaurants/followed');
+  },
+
+  async toggleFollowRestaurant(shopId) {
+    const numId = Number(shopId);
+    if (USE_MOCK) {
+      let list = [];
+      try {
+        const raw = JSON.parse(localStorage.getItem('foodorder_followed_restaurants') || '[]');
+        list = Array.isArray(raw) ? raw.map(Number).filter(Boolean) : [];
+      } catch {
+        list = [];
+      }
+      const isFollowed = !list.includes(numId);
+      const next = isFollowed ? [...list, numId] : list.filter((x) => x !== numId);
+      try {
+        localStorage.setItem('foodorder_followed_restaurants', JSON.stringify(next));
+      } catch {}
+      return { success: true, data: { shopId: numId, isFollowed, shopIds: next } };
+    }
+    return axiosClient.post(`/restaurants/${numId}/follow/toggle`);
   },
 
   async getRestaurantDishes(id, params = {}) {
@@ -372,9 +405,10 @@ export const restaurantApi = {
     );
     if (!Array.isArray(res?.data)) return res;
     const favIds = readLocalFavoriteIds(getCurrentStoredCustomer());
+    const list = USE_MOCK ? res.data.map(mergeDishWithLocalImage) : res.data;
     return {
       ...res,
-      data: sortDishesWithFavorites(res.data.map(mergeDishWithLocalImage), favIds),
+      data: sortDishesWithFavorites(list, favIds),
     };
   },
 
@@ -436,9 +470,10 @@ export const restaurantApi = {
     );
     if (!Array.isArray(res?.data)) return res;
     const favIds = readLocalFavoriteIds(getCurrentStoredCustomer());
+    const list = USE_MOCK ? res.data.map(mergeDishWithLocalImage) : res.data;
     return {
       ...res,
-      data: sortDishesWithFavorites(res.data.map(mergeDishWithLocalImage), favIds),
+      data: sortDishesWithFavorites(list, favIds),
     };
   },
 

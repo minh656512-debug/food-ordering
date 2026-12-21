@@ -23,6 +23,7 @@ model Account {
   password  String   @map("MatKhau") @db.VarChar(255)
   role      String   @map("VaiTro") @db.VarChar(20)
   status    String   @default("ACTIVE") @map("TrangThai") @db.VarChar(30)
+  avatar    String?  @map("AnhDaiDien") @db.VarChar(500)
   createdAt DateTime @default(now()) @map("NgayTao")
 
   customer       Customer?
@@ -52,6 +53,7 @@ model Customer {
   userVouchers   UserVoucher[]
   voucherUsages  VoucherUsage[]
   favoriteDishes FavoriteDish[]
+  followedShops  ShopFollow[]
   refunds        Refund[]
 
   @@map("KHACH_HANG")
@@ -78,6 +80,10 @@ model Shop {
   phone        String   @map("SoDienThoai") @db.VarChar(15)
   description  String?  @map("MoTa") @db.Text
   openingHours String?  @map("GioMoCua") @db.VarChar(50)
+  avatar       String?  @map("AnhDaiDien") @db.VarChar(500)
+  coverImage   String?  @map("AnhBia") @db.VarChar(500)
+  cuisineType  String?  @map("LoaiHinhAmThuc") @db.VarChar(100)
+  licenseImage String?  @map("AnhGiayPhep") @db.VarChar(500)
   status       String   @default("PENDING_APPROVAL") @map("TrangThai") @db.VarChar(30)
   rejectReason String?  @map("LyDoTuChoi") @db.VarChar(255)
   createdAt    DateTime @default(now()) @map("NgayTao")
@@ -92,6 +98,7 @@ model Shop {
   promotions      Promotion[]
   voucherUsages   VoucherUsage[]
   costAllocations OrderCostAllocation[]
+  followers       ShopFollow[]
   refunds         Refund[]
 
   @@index([sellerId], map: "fk_cua_hang_nguoi_ban")
@@ -108,6 +115,8 @@ model Category {
   id          Int     @id @default(autoincrement()) @map("MaDanhMuc")
   name        String  @unique(map: "uq_danh_muc_ten") @map("TenDanhMuc") @db.VarChar(100)
   description String? @map("MoTa") @db.VarChar(255)
+  icon        String? @default("utensils") @map("BieuTuong") @db.VarChar(50)
+  status      String  @default("VISIBLE") @map("TrangThai") @db.VarChar(20)
   parentId    Int?    @map("MaDanhMucCha")
 
   parent   Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
@@ -647,4 +656,23 @@ model FavoriteDish {
   @@index([customerId, createdAt], map: "idx_mon_yeu_thich_khach_ngay")
   @@index([dishId], map: "fk_mon_yeu_thich_mon_an")
   @@map("MON_AN_YEU_THICH")
+}
+
+// ---------------------------------------------------------------------
+// module restaurant follow (Khách hàng theo dõi nhà hàng)
+// ---------------------------------------------------------------------
+
+model ShopFollow {
+  id         Int      @id @default(autoincrement()) @map("MaTheoDoi")
+  customerId Int      @map("KHACH_HANGMaKhachHang")
+  shopId     Int      @map("CUA_HANGMaCuaHang")
+  createdAt  DateTime @default(now()) @map("NgayTheoDoi") @db.DateTime(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  shop     Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, shopId], map: "uq_theo_doi_khach_cua_hang")
+  @@index([customerId, createdAt], map: "idx_theo_doi_khach_ngay")
+  @@index([shopId], map: "idx_theo_doi_cua_hang")
+  @@map("CUA_HANG_THEO_DOI")
 }

@@ -46,8 +46,8 @@ app.use(
 app.use(cors(corsOptions));
 
 // Middleware xử lý dữ liệu
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "8mb" }));
+app.use(express.urlencoded({ extended: true, limit: "8mb" }));
 
 // Tự động phát sự kiện SSE khi bất kỳ API nào cập nhật dữ liệu thành công
 app.use(realtimeBroadcastMiddleware);
@@ -60,6 +60,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 app.use("/database/anh", express.static(path.resolve(__dirname, "../../database/anh")));
 app.use("/uploads/reviews", express.static(path.resolve(__dirname, "../uploads/reviews")));
 app.use("/uploads/refunds", express.static(path.resolve(__dirname, "../uploads/refunds")));
+app.use("/uploads/media", express.static(path.resolve(__dirname, "../uploads/media")));
 
 // ---------------------------------------------------------------------
 // Endpoint nhận Webhook từ SePay (Công khai, không yêu cầu JWT)

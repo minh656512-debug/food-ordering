@@ -22,3 +22,8 @@ export const changePassword = asyncHandler(async (req, res) => {
     await authService.changePassword(req.user.accountId, req.body);
     res.json(ok(null, "Đổi mật khẩu thành công"));
 });
+
+export const updateAvatar = asyncHandler(async (req, res) => {
+    const data = await authService.updateAvatar(req.user.accountId, req.body?.avatar ?? null);
+    res.json(ok(data, data.avatar ? "Cập nhật ảnh đại diện thành công" : "Đã gỡ ảnh đại diện"));
+});

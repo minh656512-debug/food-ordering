@@ -17,4 +17,11 @@ router.post('/', auth, authorize(ROLES.SELLER), dishController.create);
 router.put('/:id', auth, authorize(ROLES.SELLER), dishController.update);
 router.delete('/:id', auth, authorize(ROLES.SELLER), dishController.remove);
 
+// API /seller/dishes (routes.js đã chặn chỉ SELLER)
+export const sellerDishRoutes = Router();
+sellerDishRoutes.get('/', dishController.getSellerDishes);
+sellerDishRoutes.post('/', dishController.create);
+sellerDishRoutes.put('/:id', dishController.update);
+sellerDishRoutes.delete('/:id', dishController.remove);
+
 export default router;

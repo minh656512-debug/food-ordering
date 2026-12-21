@@ -3,6 +3,10 @@ import asyncHandler from "../../common/utils/asyncHandler.js";
 import { parseId } from "../order/order.schema.js";
 import * as sellerAdminService from "./seller.admin.service.js";
 
+export const listAll = asyncHandler(async (req, res) => {
+    res.json(ok(await sellerAdminService.listAllSellers(req.query)));
+});
+
 export const listPending = asyncHandler(async (req, res) => {
     res.json(ok(await sellerAdminService.listPendingSellers(req.query)));
 });

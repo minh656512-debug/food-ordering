@@ -129,3 +129,19 @@ export const getDishById = async (id) => {
     where: { id: Number(id) }
   });
 };
+
+export const findByIdWithRelations = async (id) => {
+  return await prisma.dish.findUnique({
+    where: { id: Number(id) },
+    include: publicInclude
+  });
+};
+
+// Lấy toàn bộ món của một cửa hàng cho chủ quán (gồm cả AVAILABLE và UNAVAILABLE, kể cả khi quán đang CLOSED)
+export const findByShopIdForSeller = async (shopId) => {
+  return await prisma.dish.findMany({
+    where: { shopId: Number(shopId) },
+    include: publicInclude,
+    orderBy: { id: 'desc' }
+  });
+};

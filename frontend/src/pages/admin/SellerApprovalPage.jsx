@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { adminApi } from '../../api/adminApi';
+import { resolveAssetUrl } from '../../utils/apiUrl';
 import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { formatDateTime } from '../../utils/orderMeta';
@@ -481,6 +482,21 @@ export default function SellerApprovalPage() {
               <p className="text-slate-600 leading-relaxed">
                 <strong className="text-slate-900">Mô tả:</strong> {detailApp.shop?.description || 'Không có mô tả'}
               </p>
+              {detailApp.shop?.cuisineType && (
+                <p className="text-slate-700">
+                  <strong className="text-slate-900">Loại hình ẩm thực:</strong> {detailApp.shop.cuisineType}
+                </p>
+              )}
+              {detailApp.shop?.licenseImage && (
+                <div className="pt-2 space-y-1.5">
+                  <strong className="text-slate-900 block">Giấy phép / Ảnh mặt tiền:</strong>
+                  <img
+                    src={resolveAssetUrl(detailApp.shop.licenseImage)}
+                    alt={`Giấy phép ${detailApp.shop?.name || ''}`}
+                    className="max-h-56 w-auto rounded-xl border border-slate-200 object-contain bg-slate-50"
+                  />
+                </div>
+              )}
             </div>
 
             {detailApp.shop?.rejectReason && (

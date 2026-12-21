@@ -46,6 +46,18 @@ export const authApi = {
     if (USE_MOCK) return { success: true, data: payload };
     return axiosClient.put('/customers/me', payload);
   },
+  async getSellerProfile() {
+    if (USE_MOCK) return { success: true, data: initialMockDb.sellers[0] };
+    return axiosClient.get('/sellers/me');
+  },
+  async updateSellerProfile(payload) {
+    if (USE_MOCK) return { success: true, data: payload };
+    return axiosClient.put('/sellers/me', payload);
+  },
+  async updateMyAvatar(avatar) {
+    if (USE_MOCK) return { success: true, data: { avatar: avatar || null } };
+    return axiosClient.patch('/accounts/me/avatar', { avatar: avatar || null });
+  },
   async changePassword(payload) {
     if (USE_MOCK) return { success: true, message: 'Đổi mật khẩu thành công' };
     return axiosClient.patch('/accounts/me/password', payload);

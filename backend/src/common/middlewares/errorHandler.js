@@ -36,6 +36,20 @@ export const errorHandler = (err, req, res, next) => {
         return res.status(409).json(fail("Dữ liệu đã tồn tại", "DUPLICATE_ENTRY"));
     }
 
+    // Vi phạm khóa ngoại (xóa bản ghi đang được tham chiếu)
+    if (err.code === "P2003") {
+        return res
+            .status(409)
+            .json(
+                fail("Dữ liệu đang được sử dụng ở nơi khác, không thể xóa", "FOREIGN_KEY_CONSTRAINT")
+            );
+    }
+
+    // Không tìm thấy bản ghi cần cập nhật / xóa
+    if (err.code === "P2025") {
+        return res.status(404).json(fail("Không tìm thấy dữ liệu yêu cầu", "NOT_FOUND"));
+    }
+
     // Lỗi không lường trước: ghi log để dev xem, không lộ chi tiết cho client
     console.error(err);
     return res.status(500).json(fail("Lỗi máy chủ, vui lòng thử lại sau", "INTERNAL_ERROR"));

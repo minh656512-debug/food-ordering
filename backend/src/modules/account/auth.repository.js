@@ -8,8 +8,8 @@ export const findByUsername = (username, db = prisma) =>
     db.account.findUnique({
         where: { username },
         include: {
-            customer: { select: { id: true, fullName: true } },
-            seller: { select: { id: true, fullName: true } }
+            customer: { select: { id: true, fullName: true, phone: true, address: true } },
+            seller: { select: { id: true, fullName: true, phone: true } }
         }
     });
 
@@ -19,6 +19,13 @@ export const create = (data, db = prisma) => db.account.create({ data });
 
 export const updatePassword = (id, passwordHash, db = prisma) =>
     db.account.update({ where: { id }, data: { password: passwordHash } });
+
+export const updateAvatar = (id, avatar, db = prisma) =>
+    db.account.update({
+        where: { id },
+        data: { avatar: avatar || null },
+        select: { id: true, avatar: true }
+    });
 
 // ---- Dùng cho middleware auth và trang quản lý tài khoản của admin ----
 
@@ -32,9 +39,21 @@ const accountListSelect = {
     username: true,
     role: true,
     status: true,
+    avatar: true,
     createdAt: true,
-    customer: { select: { fullName: true, email: true, phone: true } },
-    seller: { select: { fullName: true, email: true, phone: true } }
+    customer: { select: { fullName: true, email: true, phone: true, address: true, loyaltyPoints: true } },
+    seller: {
+        select: {
+            fullName: true,
+            email: true,
+            phone: true,
+            shops: {
+                select: { id: true, name: true, address: true, status: true },
+                orderBy: { id: "desc" },
+                take: 1
+            }
+        }
+    }
 };
 
 export const findDetailById = (id, db = prisma) =>

@@ -13,6 +13,15 @@ export const listPendingSellers = async ({ page, limit }) => {
     return toPage(rows, total, page, limit, adminMapper.toPendingSeller);
 };
 
+export const listAllSellers = async ({ status, page, limit }) => {
+    const { rows, total } = await sellerRepository.findAllApplicationsPage(
+        { status },
+        (page - 1) * limit,
+        limit
+    );
+    return toPage(rows, total, page, limit, adminMapper.toSellerApplication);
+};
+
 // Lấy người bán + cửa hàng mới nhất và bảo đảm cửa hàng đang chờ duyệt.
 // Chạy trong transaction (`tx`) để việc kiểm tra và việc cập nhật dùng cùng một dữ liệu.
 const loadPendingOrFail = async (sellerId, tx) => {

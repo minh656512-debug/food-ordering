@@ -6,5 +6,6 @@ export const toCustomerResponse = (customer) => ({
     email: customer.email,
     phone: customer.phone,
     address: customer.address,
-    loyaltyPoints: customer.loyaltyPoints
+    loyaltyPoints: customer.loyaltyPoints,
+    avatar: customer.account?.avatar ?? null
 });

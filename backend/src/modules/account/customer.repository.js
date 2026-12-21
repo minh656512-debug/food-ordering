@@ -2,7 +2,7 @@ import prisma from "../../config/prisma.js";
 
 // Repository của bảng KHACH_HANG (Customer).
 
-const withAccount = { account: { select: { username: true, status: true } } };
+const withAccount = { account: { select: { username: true, status: true, avatar: true } } };
 
 export const findByAccountId = (accountId, db = prisma) =>
     db.customer.findUnique({ where: { accountId }, include: withAccount });

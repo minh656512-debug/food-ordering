@@ -53,18 +53,38 @@ export const addItemToCart = async (customerId, dishId, quantity = 1) => {
   });
 };
 
-export const updateItemQuantity = async (itemId, quantity) => {
+const assertCartItemOwnership = async (itemId, customerId) => {
+  if (typeof cartRepository.findCartItemById !== 'function') return;
+  const safeId = Number(itemId);
+  if (!Number.isInteger(safeId) || safeId < 1) {
+    throw new AppError(400, 'INVALID_ID', 'Mã sản phẩm trong giỏ không hợp lệ');
+  }
+  const existing = await cartRepository.findCartItemById(safeId);
+  if (!existing) {
+    throw new AppError(404, 'CART_ITEM_NOT_FOUND', 'Không tìm thấy món ăn trong giỏ hàng');
+  }
+  if (customerId && Number(existing.cart?.customerId) !== Number(customerId)) {
+    throw new AppError(403, 'FORBIDDEN', 'Bạn không có quyền chỉnh sửa giỏ hàng này');
+  }
+};
+
+export const updateItemQuantity = async (itemId, quantity, customerId = null) => {
   const qty = Number(quantity);
   if (!Number.isInteger(qty)) {
     throw new AppError(400, 'INVALID_QUANTITY', 'Số lượng không hợp lệ');
   }
+  await assertCartItemOwnership(itemId, customerId);
   if (qty <= 0) {
     return await cartRepository.removeCartItem(itemId);
+  }
+  if (qty > 99) {
+    throw new AppError(400, 'INVALID_QUANTITY', 'Số lượng món phải từ 1 đến 99');
   }
   return await cartRepository.updateCartItemQuantity(itemId, qty);
 };
 
-export const removeItem = async (itemId) => {
+export const removeItem = async (itemId, customerId = null) => {
+  await assertCartItemOwnership(itemId, customerId);
   return await cartRepository.removeCartItem(itemId);
 };
 

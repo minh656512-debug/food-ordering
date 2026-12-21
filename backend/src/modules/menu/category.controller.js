@@ -4,7 +4,8 @@ import asyncHandler from '../../common/utils/asyncHandler.js';
 
 export const getAll = asyncHandler(async (req, res) => {
   const flat = req.query.flat === 'true' || req.query.flat === '1';
-  const categories = await categoryService.getAllCategories({ flat });
+  const includeHidden = req.query.includeHidden === 'true' || req.query.includeHidden === '1';
+  const categories = await categoryService.getAllCategories({ flat, includeHidden });
   res.status(200).json(ok(categories));
 });
 

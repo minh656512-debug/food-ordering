@@ -2,7 +2,7 @@ import { Router } from "express";
 import auth from "../../common/middlewares/auth.js";
 import validate from "../../common/middlewares/validate.js";
 import * as authController from "./auth.controller.js";
-import { changePasswordSchema } from "./auth.schema.js";
+import { changePasswordSchema, updateAvatarSchema } from "./auth.schema.js";
 
 const router = Router();
 
@@ -35,5 +35,6 @@ const router = Router();
  *         description: Chưa đăng nhập
  */
 router.patch("/me/password", auth, validate(changePasswordSchema), authController.changePassword);
+router.patch("/me/avatar", auth, validate(updateAvatarSchema), authController.updateAvatar);
 
 export default router;

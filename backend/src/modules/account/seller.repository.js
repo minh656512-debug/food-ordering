@@ -2,7 +2,7 @@ import prisma from "../../config/prisma.js";
 
 // Repository của bảng NGUOI_BAN (Seller).
 
-const withAccount = { account: { select: { username: true, status: true } } };
+const withAccount = { account: { select: { id: true, username: true, status: true, avatar: true } } };
 
 export const findByAccountId = (accountId, db = prisma) =>
     db.seller.findUnique({ where: { accountId }, include: withAccount });
@@ -31,6 +31,24 @@ export const findPendingPage = async (skip, take, db = prisma) => {
     const where = {
         account: { status: "PENDING_APPROVAL" },
         shops: { some: { status: "PENDING_APPROVAL" } }
+    };
+    const [rows, total] = await Promise.all([
+        db.seller.findMany({
+            where,
+            include: { ...withAccount, shops: { orderBy: { id: "desc" }, take: 1 } },
+            orderBy: { id: "asc" },
+            skip,
+            take
+        }),
+        db.seller.count({ where })
+    ]);
+    return { rows, total };
+};
+
+// Toàn bộ người bán đã từng gửi hồ sơ cửa hàng (phục vụ Admin duyệt/xem lại cả OPEN, CLOSED, REJECTED).
+export const findAllApplicationsPage = async ({ status } = {}, skip, take, db = prisma) => {
+    const where = {
+        shops: { some: status ? { status } : {} }
     };
     const [rows, total] = await Promise.all([
         db.seller.findMany({

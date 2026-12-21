@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart, Plus, ShoppingCart, Star, UtensilsCrossed } from 'lucide-react';
 import { formatMoney } from '../../utils/formatMoney';
+import { resolveAssetUrl } from '../../utils/apiUrl';
 import { useFavorites } from '../../hooks/useFavorites';
 
 export default function GlassDishShowcaseCard({
@@ -13,7 +14,7 @@ export default function GlassDishShowcaseCard({
 }) {
   const dishId = dish.id || dish.MaMonAn;
   const dishName = dish.name || dish.TenMonAn || 'Món ăn';
-  const dishImage = dish.image || dish.HinhAnh;
+  const dishImage = resolveAssetUrl(dish.image || dish.HinhAnh);
   const dishPrice = dish.price ?? dish.GiaBan ?? 0;
   const unavailable = dish.status && dish.status !== 'AVAILABLE';
 

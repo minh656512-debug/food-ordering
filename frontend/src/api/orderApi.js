@@ -561,6 +561,7 @@ export function normalizeOrder(raw) {
 }
 
 const applyLocalRefundOverlay = (row) => {
+  if (!USE_MOCK) return row;
   const override = getMockAdminStore().localApprovedRefunds[row?.id];
   if (!override) return row;
   return {

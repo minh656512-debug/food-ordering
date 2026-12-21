@@ -22,6 +22,9 @@ export const toAuthResponse = ({ token, account }) => ({
         username: account.username,
         role: account.role,
         status: account.status,
-        fullName: getFullName(account)
+        fullName: getFullName(account),
+        phone: account.customer?.phone ?? account.seller?.phone ?? null,
+        address: account.customer?.address ?? null,
+        avatar: account.avatar ?? null
     }
 });

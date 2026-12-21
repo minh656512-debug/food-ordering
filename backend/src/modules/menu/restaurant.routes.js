@@ -6,7 +6,11 @@ import * as restaurantController from "./restaurant.controller.js";
 
 const router = Router();
 
+// Phải đặt trước "/:id" để không bị Express hiểu "followed" là mã nhà hàng
+router.get("/followed", auth, authorize(ROLES.CUSTOMER), restaurantController.getFollowed);
+
 router.get("/:id", restaurantController.getById);
+router.post("/:id/follow/toggle", auth, authorize(ROLES.CUSTOMER), restaurantController.toggleFollow);
 router.get("/:id/dishes", restaurantController.getDishes);
 router.get("/:id/categories", restaurantController.getCategories);
 router.get("/:id/popular-dishes", restaurantController.getPopularDishes);

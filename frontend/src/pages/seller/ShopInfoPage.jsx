@@ -17,6 +17,7 @@ import { sellerApi } from '../../api/sellerApi';
 import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { compressImageFile } from '../../utils/shopMediaStorage';
+import { resolveAssetUrl } from '../../utils/apiUrl';
 import {
   AdminErrorBanner,
   AdminPageHeader,
@@ -60,8 +61,8 @@ export default function ShopInfoPage() {
     const { openTime: ot, closeTime: ct } = splitHours(data.openingHours);
     setOpenTime(ot);
     setCloseTime(ct);
-    setAvatar(data.avatar || '');
-    setCover(data.cover || '');
+    setAvatar(data.avatar || data.logoImage || '');
+    setCover(data.cover || data.coverImage || '');
   };
 
   const load = useCallback(async ({ silent = false } = {}) => {
@@ -253,7 +254,7 @@ export default function ShopInfoPage() {
           <section className="overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-xs">
             <div className="relative h-44 sm:h-52 bg-gradient-to-r from-slate-800 to-slate-700">
               {cover ? (
-                <img src={cover} alt="Ảnh bìa quán" className="h-full w-full object-cover" />
+                <img src={resolveAssetUrl(cover)} alt="Ảnh bìa quán" className="h-full w-full object-cover" />
               ) : (
                 <div className="flex h-full w-full items-center justify-center bg-slate-100 text-slate-400">
                   <span className="text-xs font-medium">Chưa có ảnh bìa cửa hàng</span>
@@ -298,7 +299,7 @@ export default function ShopInfoPage() {
               <div className="flex items-end gap-4 -mt-10 relative z-10">
                 <div className="relative h-20 w-20 rounded-2xl border-4 border-white bg-sky-50 shadow-md overflow-hidden flex items-center justify-center">
                   {avatar ? (
-                    <img src={avatar} alt={name} className="h-full w-full object-cover" />
+                    <img src={resolveAssetUrl(avatar)} alt={name} className="h-full w-full object-cover" />
                   ) : (
                     <Store className="h-8 w-8 text-[#0B74E5]" strokeWidth={1.6} />
                   )}

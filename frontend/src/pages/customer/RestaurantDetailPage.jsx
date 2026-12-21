@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { AlertTriangle, ArrowLeft, Check, Copy, Loader2, Store, Ticket } from 'lucide-react';
+import { USE_MOCK } from '../../api/axiosClient';
 import { restaurantApi } from '../../api/restaurantApi';
 import { getDishImageFallback, menuApi } from '../../api/menuApi';
 import { promotionApi, setSelectedVoucherCode } from '../../api/promotionApi';
@@ -130,7 +131,10 @@ export default function RestaurantDetailPage() {
   const [inStockOnly, setInStockOnly] = useState(false);
 
   // Tương tác UI
-  const [isFollowed, setIsFollowed] = useState(() => readFollowed().includes(Number(id)));
+  const [isFollowed, setIsFollowed] = useState(() =>
+    USE_MOCK ? readFollowed().includes(Number(id)) : false
+  );
+  const [followBusy, setFollowBusy] = useState(false);
   const [selectedDish, setSelectedDish] = useState(null);
 
   // Giỏ hàng đồng bộ & Voucher cửa hàng
@@ -142,8 +146,22 @@ export default function RestaurantDetailPage() {
   const [copiedVoucherCode, setCopiedVoucherCode] = useState('');
 
   useEffect(() => {
-    setIsFollowed(readFollowed().includes(Number(id)));
-  }, [id]);
+    if (USE_MOCK) {
+      setIsFollowed(readFollowed().includes(Number(id)));
+      return;
+    }
+    if (!user || user.role !== ROLES.CUSTOMER) {
+      setIsFollowed(false);
+      return;
+    }
+    restaurantApi
+      .getFollowedRestaurants()
+      .then((res) => {
+        const ids = res?.data?.shopIds || [];
+        setIsFollowed(ids.map(Number).includes(Number(id)));
+      })
+      .catch(() => {});
+  }, [id, user?.accountId, user?.role]);
 
   const fetchCart = useCallback(
     async (pulse = false) => {
@@ -251,6 +269,9 @@ export default function RestaurantDetailPage() {
 
         setPageError('');
         setRestaurant(loadedShop);
+        if (!USE_MOCK && typeof loadedShop.isFollowed === 'boolean') {
+          setIsFollowed(loadedShop.isFollowed);
+        }
         setCategories(resolvedCategories);
         setDishes(loadedDishes);
         setPopularDishes(resolvedPopular);
@@ -282,7 +303,7 @@ export default function RestaurantDetailPage() {
 
   const effectiveRestaurant = useMemo(() => {
     if (!restaurant) return null;
-    const withMedia = mergeShopWithMedia(restaurant);
+    const withMedia = USE_MOCK ? mergeShopWithMedia(restaurant) : restaurant;
     const firstImg =
       dishes.map((d) => getDishImageFallback(d.id, d.image)).find(Boolean) || null;
     const availableCount =
@@ -420,17 +441,46 @@ export default function RestaurantDetailPage() {
     setInStockOnly(false);
   };
 
-  const handleToggleFollow = () => {
-    const shopNumId = Number(id);
-    const list = readFollowed();
-    const next = isFollowed ? list.filter((x) => x !== shopNumId) : [...list, shopNumId];
-    localStorage.setItem(FOLLOW_STORAGE_KEY, JSON.stringify(next));
-    setIsFollowed(!isFollowed);
-    toast?.success?.(
-      isFollowed
-        ? `Đã bỏ theo dõi ${restaurant?.name || 'nhà hàng'}`
-        : `Đã theo dõi ${restaurant?.name || 'nhà hàng'}`
-    );
+  const handleToggleFollow = async () => {
+    if (followBusy) return;
+    if (!USE_MOCK) {
+      if (!user) {
+        toast?.info?.('Vui lòng đăng nhập để theo dõi nhà hàng');
+        navigate('/login');
+        return;
+      }
+      if (user.role !== ROLES.CUSTOMER) {
+        toast?.error?.('Chỉ tài khoản khách hàng mới có thể theo dõi nhà hàng');
+        return;
+      }
+    }
+    setFollowBusy(true);
+    try {
+      const res = await restaurantApi.toggleFollowRestaurant(id);
+      const nextFollowed =
+        typeof res?.data?.isFollowed === 'boolean' ? res.data.isFollowed : !isFollowed;
+      setIsFollowed(nextFollowed);
+      setRestaurant((prev) =>
+        prev
+          ? {
+              ...prev,
+              isFollowed: nextFollowed,
+              ...(typeof res?.data?.followerCount === 'number'
+                ? { followerCount: res.data.followerCount }
+                : {}),
+            }
+          : prev
+      );
+      toast?.success?.(
+        nextFollowed
+          ? `Đã theo dõi ${restaurant?.name || 'nhà hàng'}`
+          : `Đã bỏ theo dõi ${restaurant?.name || 'nhà hàng'}`
+      );
+    } catch (err) {
+      toast?.error?.(err?.message || 'Không thể cập nhật trạng thái theo dõi');
+    } finally {
+      setFollowBusy(false);
+    }
   };
 
   const handleShare = async () => {

@@ -16,6 +16,7 @@ import { sellerApi } from '../../api/sellerApi';
 import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { formatMoney } from '../../utils/formatMoney';
+import { resolveAssetUrl } from '../../utils/apiUrl';
 import { matchesQuery } from '../../utils/searchUtils';
 import {
   AdminErrorBanner,
@@ -35,11 +36,15 @@ const EMPTY_FORM = {
 
 function DishThumb({ src, alt }) {
   const [failed, setFailed] = useState(false);
+  const resolvedSrc = resolveAssetUrl(src);
+  useEffect(() => {
+    setFailed(false);
+  }, [resolvedSrc]);
   return (
     <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-sky-50/70 flex items-center justify-center">
-      {src && !failed ? (
+      {resolvedSrc && !failed ? (
         <img
-          src={src}
+          src={resolvedSrc}
           alt={alt}
           onError={() => setFailed(true)}
           className="h-full w-full object-cover"
@@ -163,7 +168,7 @@ export default function MenuManagePage() {
                   price: Number(form.price),
                   categoryId: Number(form.categoryId),
                   category: cat ? { id: cat.id, name: cat.name } : d.category,
-                  image: form.image,
+                  image: res?.data?.image ?? form.image,
                   status: form.status,
                 }
               : d
@@ -177,7 +182,7 @@ export default function MenuManagePage() {
           ...(res?.data || {}),
           categoryId: Number(form.categoryId),
           category: cat ? { id: cat.id, name: cat.name } : null,
-          image: form.image || res?.data?.image || '',
+          image: res?.data?.image ?? form.image ?? '',
           status: form.status,
         };
         setDishes((prev) => [created, ...prev]);

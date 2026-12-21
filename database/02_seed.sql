@@ -103,7 +103,7 @@ INSERT INTO MON_AN (MaMonAn, TenMonAn, MoTa, GiaBan, HinhAnh, TrangThai, DANH_MU
 (29, 'Nước mía', 'Nước mía ép tươi, thêm quất', 15000, '/database/anh/nuoc-mia.jpg', 'AVAILABLE', 3, 4),
 (30, 'Bún ốc', 'Bún ốc nguội, chuối xanh, tía tô, nước dùng chua nhẹ', 50000, '/database/anh/bun-oc.jpg', 'AVAILABLE', 2, 4),
 (31, 'Nước mơ', 'Nước mơ ngâm đường phèn, thêm đá', 18000, '/database/anh/nuoc-mo.jpg', 'AVAILABLE', 3, 4),
-(32, 'Bánh mì pate trứng', 'Pate gan, trứng ốp la, dưa chuột, rau mùi', 25000, '/database/anh/banh-mi-pate-trung.wepb', 'AVAILABLE', 4, 5),
+(32, 'Bánh mì pate trứng', 'Pate gan, trứng ốp la, dưa chuột, rau mùi', 25000, '/database/anh/banh-mi-pate-trung.webp', 'AVAILABLE', 4, 5),
 (33, 'Bánh mì thịt nướng', 'Thịt nướng sả, đồ chua, sốt đặc biệt', 30000, '/database/anh/banh-mi-thit-nuong.jpg', 'AVAILABLE', 4, 5),
 (34, 'Bánh mì xíu mại', 'Xíu mại sốt cà, hành phi, rau thơm', 30000, '/database/anh/banh-mi-xiu-mai.jpg', 'AVAILABLE', 4, 5),
 (35, 'Bánh mì chả cá', 'Chả cá chiên, dưa góp, rau răm', 28000, '/database/anh/banh-mi-cha-ca.jpg', 'AVAILABLE', 4, 5),

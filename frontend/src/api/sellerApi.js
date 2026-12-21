@@ -8,6 +8,7 @@ import {
 } from '../mocks/mockSessionStore.js';
 import { buildMockOrder, normalizeOrder } from './orderApi.js';
 import { getMockRefundsForOrder } from './refundApi.js';
+import { uploadApi } from './uploadApi.js';
 
 import {
   DISH_IMAGES_KEY,
@@ -162,7 +163,7 @@ export const sellerApi = {
       async () => {
         try {
           const res = await axiosClient.get('/seller/shop');
-          return { success: true, data: mergeShopMedia(res?.data) };
+          return { success: true, data: res?.data || null };
         } catch (err) {
           if (err?.errorCode === 'SHOP_NOT_FOUND') {
             return { success: true, data: null };
@@ -181,47 +182,30 @@ export const sellerApi = {
     const cleanPhone = normalizePhone(phone);
     return withFallback(
       async () => {
-        const res = await axiosClient.put('/seller/shop', {
+        let avatarUrl = avatar;
+        let coverUrl = cover;
+        if (typeof avatarUrl === 'string' && avatarUrl.startsWith('data:')) {
+          avatarUrl = await uploadApi.uploadImageDataUrl(avatarUrl, 'shop-avatar');
+        }
+        if (typeof coverUrl === 'string' && coverUrl.startsWith('data:')) {
+          coverUrl = await uploadApi.uploadImageDataUrl(coverUrl, 'shop-cover');
+        }
+        const payload = {
           name: name.trim(),
           address: address.trim(),
           phone: cleanPhone,
           description: description?.trim() || '',
           openingHours: openingHours?.trim() || '',
-        });
+          ...(avatarUrl !== undefined ? { avatar: avatarUrl } : {}),
+          ...(coverUrl !== undefined ? { coverImage: coverUrl } : {}),
+        };
+        const res = await axiosClient.put('/seller/shop', payload);
         const shop = res?.data;
-        let mediaOk = true;
-        if (shop?.id) {
-          const saved = saveShopMedia(shop.id, {
-            ...(avatar !== undefined ? { avatar } : {}),
-            ...(cover !== undefined ? { cover } : {}),
-          });
-          mediaOk = saved.ok;
-
-          const mockStore = getMockAdminStore();
-          const mockTarget = mockStore.shops.find((sh) => Number(sh.id) === Number(shop.id));
-          if (mockTarget) {
-            Object.assign(mockTarget, {
-              name: shop.name,
-              address: shop.address,
-              phone: shop.phone,
-              description: shop.description,
-              openingHours: shop.openingHours,
-              status: shop.status,
-            });
-          }
-        }
-        const merged = mergeShopMedia(shop);
-        notifyShopUpdated(merged);
+        notifyShopUpdated(shop);
         return {
           success: true,
           message: res?.message || 'Cập nhật thông tin cửa hàng thành công',
-          data: merged,
-          ...(mediaOk
-            ? {}
-            : {
-                mediaWarning:
-                  'Đã lưu thông tin văn bản, nhưng bộ nhớ trình duyệt đầy nên chưa lưu được ảnh cửa hàng.',
-              }),
+          data: shop,
         };
       },
       () => {
@@ -261,13 +245,8 @@ export const sellerApi = {
       async () => {
         const res = await axiosClient.patch('/seller/shop/status', { status });
         const shop = res?.data;
-        if (shop?.id) {
-          const mockTarget = getMockAdminStore().shops.find((sh) => Number(sh.id) === Number(shop.id));
-          if (mockTarget) mockTarget.status = shop.status;
-        }
-        const merged = mergeShopMedia(shop);
-        notifyShopUpdated(merged);
-        return { success: true, message: res?.message, data: merged };
+        notifyShopUpdated(shop);
+        return { success: true, message: res?.message, data: shop };
       },
       () => {
         const { shop } = getCurrentSellerContext();
@@ -295,23 +274,22 @@ export const sellerApi = {
 
     return withFallback(
       async () => {
+        let licenseUrl = licenseImage || '';
+        if (licenseUrl.startsWith('data:')) {
+          licenseUrl = await uploadApi.uploadImageDataUrl(licenseUrl, 'shop-license');
+        }
         const res = await axiosClient.post('/shops', {
           name: name.trim(),
           address: address.trim(),
           phone: cleanPhone,
+          cuisineType: cuisineType || '',
           description: cleanDesc,
           openingHours: openingHours?.trim() || '07:00 - 21:00',
+          licenseImage: licenseUrl || null,
         });
         const created = res?.data;
-        if (created?.id) {
-          saveShopMedia(created.id, {
-            cuisineType: cuisineType || '',
-            licenseImage: licenseImage || '',
-          });
-        }
-        const merged = mergeShopMedia(created);
-        notifyShopUpdated(merged);
-        return { success: true, message: res?.message, data: merged };
+        notifyShopUpdated(created);
+        return { success: true, message: res?.message, data: created };
       },
       () => {
         const s = getMockAdminStore();
@@ -396,32 +374,30 @@ export const sellerApi = {
   async getMyMenu() {
     return withFallback(
       async () => {
-        const [shopRes, catRes] = await Promise.all([
+        const [shopRes, catRes, dishRes] = await Promise.all([
           axiosClient.get('/seller/shop').catch(() => null),
-          axiosClient.get('/categories'),
+          axiosClient.get('/categories', { params: { flat: 'true', includeHidden: 'true' } }),
+          axiosClient.get('/seller/dishes').catch(() => ({ data: [] })),
         ]);
         const shop = shopRes?.data || null;
         const categories = Array.isArray(catRes?.data) ? catRes.data : catRes?.data?.items || [];
-
-        const dishRes = shop?.id
-          ? await axiosClient.get('/dishes', { params: { shopId: shop.id, page: 1, limit: 50 } })
-          : { data: { items: [] } };
-        const publicDishes = Array.isArray(dishRes?.data) ? dishRes.data : dishRes?.data?.items || [];
-
-        // Ghép thêm món tạm hết (UNAVAILABLE) đã lưu riêng vì GET /dishes công khai ẩn món hết hàng
-        const hiddenMap = readMap(HIDDEN_DISHES_KEY);
-        const shopHidden = Object.values(hiddenMap).filter((d) => !shop?.id || d.shopId === shop.id);
-        const byId = new Map(publicDishes.map((d) => [d.id, d]));
-        shopHidden.forEach((d) => {
-          if (!byId.has(d.id)) byId.set(d.id, d);
+        const rawDishes = Array.isArray(dishRes?.data) ? dishRes.data : dishRes?.data?.items || [];
+        const dishes = rawDishes.map((d) => {
+          const catId = d.categoryId ?? d.category?.id ?? d.DANH_MUCMaDanhMuc;
+          const cat = d.category || categories.find((c) => c.id === catId) || null;
+          return {
+            ...d,
+            categoryId: catId,
+            category: cat ? { id: cat.id, name: cat.name } : null,
+          };
         });
 
         return {
           success: true,
           data: {
-            shop: mergeShopMedia(shop),
+            shop,
             categories,
-            dishes: [...byId.values()].map((d) => mergeDish(d, categories)),
+            dishes,
           },
         };
       },
@@ -448,28 +424,21 @@ export const sellerApi = {
     const cleanImage = image && image.length <= 450 && !image.startsWith('data:') ? image : null;
     return withFallback(
       async () => {
-        const res = await axiosClient.post('/dishes', {
+        let imageUrl = image || '';
+        if (imageUrl.startsWith('data:')) {
+          imageUrl = await uploadApi.uploadImageDataUrl(imageUrl, 'dish');
+        }
+        const res = await axiosClient.post('/seller/dishes', {
           name: name.trim(),
           description: description?.trim() || '',
           price: Number(price),
           categoryId: Number(categoryId),
-          shopId: Number(shopId),
           status,
-          image: cleanImage,
+          image: imageUrl || null,
         });
         const created = res?.data;
-        if (created?.id && image) {
-          const imgs = readMap(DISH_IMAGES_KEY);
-          imgs[created.id] = image;
-          writeMap(DISH_IMAGES_KEY, imgs);
-        }
-        if (created?.id && status === 'UNAVAILABLE') {
-          const hidden = readMap(HIDDEN_DISHES_KEY);
-          hidden[created.id] = created;
-          writeMap(HIDDEN_DISHES_KEY, hidden);
-        }
-        notifyShopUpdated({ id: Number(shopId) });
-        return { success: true, message: 'Đã thêm món mới', data: mergeDish(created) };
+        notifyShopUpdated({ id: created?.shopId ?? Number(shopId) });
+        return { success: true, message: res?.message || 'Đã thêm món mới', data: created };
       },
       () => {
         const s = getMockAdminStore();
@@ -502,28 +471,22 @@ export const sellerApi = {
     const cleanImage = image && image.length <= 450 && !image.startsWith('data:') ? image : undefined;
     return withFallback(
       async () => {
+        let imageUrl = image;
+        if (typeof imageUrl === 'string' && imageUrl.startsWith('data:')) {
+          imageUrl = await uploadApi.uploadImageDataUrl(imageUrl, 'dish');
+        }
         const body = {
           ...(name !== undefined && { name: name.trim() }),
           ...(description !== undefined && { description: description.trim() }),
           ...(price !== undefined && { price: Number(price) }),
           ...(categoryId !== undefined && { categoryId: Number(categoryId) }),
           ...(status !== undefined && { status }),
-          ...(cleanImage !== undefined && { image: cleanImage }),
+          ...(imageUrl !== undefined && { image: imageUrl || null }),
         };
-        const res = await axiosClient.put(`/dishes/${dishId}`, body);
+        const res = await axiosClient.put(`/seller/dishes/${dishId}`, body);
         const updated = res?.data || { id: dishId, ...body };
-        if (image !== undefined) {
-          const imgs = readMap(DISH_IMAGES_KEY);
-          if (image) imgs[dishId] = image;
-          else delete imgs[dishId];
-          writeMap(DISH_IMAGES_KEY, imgs);
-        }
-        const hidden = readMap(HIDDEN_DISHES_KEY);
-        if (status === 'UNAVAILABLE') hidden[dishId] = updated;
-        else if (status === 'AVAILABLE') delete hidden[dishId];
-        writeMap(HIDDEN_DISHES_KEY, hidden);
         notifyShopUpdated({ id: updated?.shopId ?? updated?.shop?.id ?? null });
-        return { success: true, message: 'Đã cập nhật món ăn', data: mergeDish(updated) };
+        return { success: true, message: res?.message || 'Đã cập nhật món ăn', data: updated };
       },
       () => {
         const s = getMockAdminStore();
@@ -551,13 +514,7 @@ export const sellerApi = {
     return withFallback(
       async () => {
         try {
-          const res = await axiosClient.delete(`/dishes/${dishId}`);
-          const imgs = readMap(DISH_IMAGES_KEY);
-          delete imgs[dishId];
-          writeMap(DISH_IMAGES_KEY, imgs);
-          const hidden = readMap(HIDDEN_DISHES_KEY);
-          delete hidden[dishId];
-          writeMap(HIDDEN_DISHES_KEY, hidden);
+          const res = await axiosClient.delete(`/seller/dishes/${dishId}`);
           notifyShopUpdated(null);
           return res;
         } catch (err) {

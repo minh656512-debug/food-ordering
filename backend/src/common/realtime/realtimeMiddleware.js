@@ -60,6 +60,7 @@ export const resolveMutationBroadcast = (req) => {
         pathname === "/api/promotions/validate" ||
         pathname === "/api/reviews/upload" ||
         pathname === "/api/refunds/upload" ||
+        pathname.startsWith("/api/uploads") ||
         pathname.startsWith("/api/realtime")
     ) {
         return null;
@@ -119,7 +120,7 @@ export const resolveMutationBroadcast = (req) => {
     }
 
     // 4. Thực đơn / Món ăn
-    if (pathname.startsWith("/api/dishes")) {
+    if (pathname.startsWith("/api/dishes") || pathname.startsWith("/api/seller/dishes")) {
         return {
             topics: ["dishes", "restaurants"],
             action: "dish.updated",
@@ -163,6 +164,17 @@ export const resolveMutationBroadcast = (req) => {
         };
     }
 
+    // 7b. Theo dõi nhà hàng
+    if (/^\/api\/restaurants\/\d+\/follow(\/|$)/.test(pathname)) {
+        return {
+            topics: ["restaurants", "shops"],
+            action: "restaurant.follow.updated",
+            label: "",
+            scope: "account",
+            targetAccountIds: actorAccountId !== null ? [actorAccountId] : []
+        };
+    }
+
     // 8. Cửa hàng (Seller / Shop)
     if (pathname.startsWith("/api/seller/shop") || pathname.startsWith("/api/shops")) {
         return {
@@ -174,7 +186,7 @@ export const resolveMutationBroadcast = (req) => {
     }
 
     // 9. Khách lưu voucher cá nhân
-    if (/^\/api\/users\/\d+\/vouchers(\/|$)/.test(pathname)) {
+    if (/^\/api\/users\/(me|\d+)\/vouchers(\/|$)/.test(pathname)) {
         if (actorAccountId !== null) {
             return {
                 topics: ["vouchers", "promotions"],

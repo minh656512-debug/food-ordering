@@ -8,6 +8,7 @@ import {
   Star,
   Store,
 } from 'lucide-react';
+import { resolveAssetUrl } from '../../utils/apiUrl';
 
 export default function RestaurantHero({
   restaurant,
@@ -25,8 +26,12 @@ export default function RestaurantHero({
   }, [restaurant?.id, restaurant?.coverImage, restaurant?.logoImage]);
 
   const isOpen = restaurant?.status === 'OPEN';
-  const coverImg = !coverFailed ? restaurant?.coverImage : null;
-  const logoImg = !logoFailed ? restaurant?.logoImage : null;
+  const coverImg = !coverFailed
+    ? resolveAssetUrl(restaurant?.coverImage || restaurant?.cover || '')
+    : null;
+  const logoImg = !logoFailed
+    ? resolveAssetUrl(restaurant?.logoImage || restaurant?.avatar || '')
+    : null;
 
   return (
     <section className="bg-white rounded-3xl border border-sky-100 shadow-[0_12px_36px_rgba(14,165,233,0.1)] overflow-hidden">

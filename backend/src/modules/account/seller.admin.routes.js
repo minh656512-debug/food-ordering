@@ -1,7 +1,11 @@
 import { Router } from "express";
 import validate from "../../common/middlewares/validate.js";
 import * as sellerAdminController from "./seller.admin.controller.js";
-import { pendingSellersQuerySchema, rejectSellerSchema } from "./seller.admin.schema.js";
+import {
+    listSellersQuerySchema,
+    pendingSellersQuerySchema,
+    rejectSellerSchema
+} from "./seller.admin.schema.js";
 
 const router = Router();
 
@@ -29,6 +33,7 @@ const router = Router();
  *       401: { description: Chưa đăng nhập }
  *       403: { description: Không phải quản trị viên }
  */
+router.get("/", validate(listSellersQuerySchema, "query"), sellerAdminController.listAll);
 router.get("/pending", validate(pendingSellersQuerySchema, "query"), sellerAdminController.listPending);
 
 /**

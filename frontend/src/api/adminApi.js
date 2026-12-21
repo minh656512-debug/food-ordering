@@ -1082,49 +1082,11 @@ export const adminApi = {
   async getSellerApplications() {
     return withFallback(
       async () => {
-        const [pendingRes, shopsRes, sellerAccRes] = await Promise.all([
-          axiosClient.get('/admin/sellers/pending', { params: { page: 1, limit: 50 } }),
-          axiosClient.get('/shops', { params: { page: 1, limit: 50 } }).catch(() => null),
-          axiosClient.get('/admin/accounts', { params: { role: 'SELLER', page: 1, limit: 50 } }).catch(() => null),
-        ]);
-
-        const map = new Map();
-        const pendingItems = pendingRes?.data?.items || [];
-        pendingItems.forEach((item) => {
-          map.set(item.sellerId, { ...item });
+        const res = await axiosClient.get('/admin/sellers', {
+          params: { page: 1, limit: 100 },
         });
-
-        const sellerAccounts = sellerAccRes?.data?.items || [];
-        const openShops = shopsRes?.data?.items || [];
-
-        // Ghép các cửa hàng đang mở (OPEN) vào tab Đã duyệt
-        openShops.forEach((shop) => {
-          if (map.has(shop.sellerId)) return;
-          const matchedMock = initialMockDb.sellers.find((x) => x.id === shop.sellerId);
-          const matchedAcc = matchedMock
-            ? sellerAccounts.find((a) => a.id === matchedMock.accountId)
-            : null;
-          map.set(shop.sellerId, {
-            sellerId: shop.sellerId,
-            accountId: matchedAcc?.id ?? matchedMock?.accountId ?? null,
-            username: matchedAcc?.username || `seller_${shop.sellerId}`,
-            fullName: matchedAcc?.fullName || matchedMock?.fullName || 'Đối tác nhà hàng',
-            email: matchedAcc?.email || matchedMock?.email || '—',
-            phone: matchedAcc?.phone || matchedMock?.phone || shop.phone,
-            accountStatus: matchedAcc?.status || 'ACTIVE',
-            shop,
-          });
-        });
-
-        // Giữ lại các hồ sơ vừa từ chối trong phiên làm việc (vì backend chưa có GET /admin/sellers/rejected)
-        const s = getMockAdminStore();
-        Object.values(s.localRejectedSellers).forEach((rej) => {
-          if (!map.has(rej.sellerId)) {
-            map.set(rej.sellerId, rej);
-          }
-        });
-
-        return { success: true, data: { items: [...map.values()] } };
+        const items = Array.isArray(res?.data) ? res.data : res?.data?.items || [];
+        return { success: true, data: { items } };
       },
       () => ({ success: true, data: { items: buildMockSellerApps() } })
     );
@@ -1132,12 +1094,7 @@ export const adminApi = {
 
   async approveSeller(sellerId) {
     return withFallback(
-      async () => {
-        const res = await axiosClient.patch(`/admin/sellers/${sellerId}/approve`);
-        const s = getMockAdminStore();
-        delete s.localRejectedSellers[sellerId];
-        return res;
-      },
+      async () => axiosClient.patch(`/admin/sellers/${sellerId}/approve`),
       () => {
         const s = getMockAdminStore();
         const shop = s.shops.find((x) => x.sellerId === Number(sellerId));
@@ -1159,18 +1116,9 @@ export const adminApi = {
     );
   },
 
-  async rejectSeller(sellerId, reason, snapshot = null) {
+  async rejectSeller(sellerId, reason) {
     return withFallback(
-      async () => {
-        const res = await axiosClient.patch(`/admin/sellers/${sellerId}/reject`, { reason });
-        if (snapshot) {
-          getMockAdminStore().localRejectedSellers[sellerId] = {
-            ...snapshot,
-            shop: { ...(snapshot.shop || {}), status: 'REJECTED', rejectReason: reason },
-          };
-        }
-        return res;
-      },
+      async () => axiosClient.patch(`/admin/sellers/${sellerId}/reject`, { reason }),
       () => {
         const s = getMockAdminStore();
         const shop = s.shops.find((x) => x.sellerId === Number(sellerId));
@@ -1206,15 +1154,7 @@ export const adminApi = {
           page += 1;
         } while (page <= totalPages && page <= 10);
 
-        const items = all.map((acc) => {
-          const mockCust = initialMockDb.customers.find((c) => c.accountId === acc.id);
-          return {
-            ...acc,
-            loyaltyPoints: acc.loyaltyPoints ?? mockCust?.loyaltyPoints ?? null,
-            address: acc.address ?? mockCust?.address ?? '',
-          };
-        });
-        return { success: true, data: { items } };
+        return { success: true, data: { items: all } };
       },
       () => ({ success: true, data: { items: buildMockAccounts() } })
     );
@@ -1254,16 +1194,23 @@ export const adminApi = {
   async getCategories() {
     return withFallback(
       async () => {
-        const [catRes, dishRes] = await Promise.all([
-          axiosClient.get('/categories', { params: { flat: 'true' } }),
-          axiosClient.get('/dishes', { params: { page: 1, limit: 50 } }).catch(() => null),
-        ]);
-        const metaMap = readCategoryMeta();
+        const catRes = await axiosClient.get('/categories', {
+          params: { flat: 'true', includeHidden: 'true' },
+        });
         const rawCats = Array.isArray(catRes?.data) ? catRes.data : catRes?.data?.items || [];
-        const dishes = Array.isArray(dishRes?.data) ? dishRes.data : dishRes?.data?.items || [];
         return {
           success: true,
-          data: { items: rawCats.map((c) => enrichCategory(c, dishes, metaMap)) },
+          data: {
+            items: rawCats.map((cat) => ({
+              id: cat.id,
+              name: cat.name,
+              description: cat.description || '',
+              icon: cat.icon || DEFAULT_CATEGORY_ICONS[cat.id] || 'utensils',
+              status: cat.status || 'VISIBLE',
+              dishCount: Number(cat.dishCount ?? 0),
+              parentId: cat.parentId ?? null,
+            })),
+          },
         };
       },
       () => {
@@ -1277,24 +1224,29 @@ export const adminApi = {
     );
   },
 
-  async createCategory({ name, description, icon = 'utensils', status = 'VISIBLE' }) {
+  async createCategory({ name, description, icon = 'utensils', status = 'VISIBLE', parentId }) {
     return withFallback(
       async () => {
-        // Backend Prisma DANH_MUC chỉ nhận { name, description }; lưu icon & trạng thái hiển thị ở meta local
         const res = await axiosClient.post('/categories', {
           name: name.trim(),
           description: description?.trim() || '',
+          icon,
+          status,
+          ...(parentId !== undefined ? { parentId } : {}),
         });
-        const created = res?.data;
-        const metaMap = readCategoryMeta();
-        if (created?.id) {
-          metaMap[created.id] = { icon, status };
-          writeCategoryMeta(metaMap);
-        }
+        const created = res?.data || {};
         return {
           success: true,
-          message: 'Đã thêm danh mục mới',
-          data: enrichCategory(created, [], metaMap),
+          message: res?.message || 'Đã thêm danh mục mới',
+          data: {
+            id: created.id,
+            name: created.name ?? name.trim(),
+            description: created.description || '',
+            icon: created.icon || icon,
+            status: created.status || status,
+            dishCount: Number(created.dishCount ?? 0),
+            parentId: created.parentId ?? parentId ?? null,
+          },
         };
       },
       () => {
@@ -1324,20 +1276,30 @@ export const adminApi = {
     );
   },
 
-  async updateCategory(id, { name, description, icon, status }) {
+  async updateCategory(id, { name, description, icon, status, parentId }) {
     return withFallback(
       async () => {
-        const res = await axiosClient.put(`/categories/${id}`, {
+        const payload = {
           name: name.trim(),
           description: description?.trim() || '',
-        });
-        const metaMap = readCategoryMeta();
-        metaMap[id] = { ...(metaMap[id] || {}), ...(icon ? { icon } : {}), ...(status ? { status } : {}) };
-        writeCategoryMeta(metaMap);
+          ...(icon !== undefined ? { icon } : {}),
+          ...(status !== undefined ? { status } : {}),
+          ...(parentId !== undefined ? { parentId } : {}),
+        };
+        const res = await axiosClient.put(`/categories/${id}`, payload);
+        const updated = res?.data || { id, ...payload };
         return {
           success: true,
-          message: 'Đã cập nhật danh mục',
-          data: enrichCategory(res?.data || { id, name, description }, [], metaMap),
+          message: res?.message || 'Đã cập nhật danh mục',
+          data: {
+            id: updated.id ?? id,
+            name: updated.name ?? name.trim(),
+            description: updated.description || '',
+            icon: updated.icon || icon || 'utensils',
+            status: updated.status || status || 'VISIBLE',
+            dishCount: Number(updated.dishCount ?? 0),
+            parentId: updated.parentId ?? null,
+          },
         };
       },
       () => {
@@ -1368,11 +1330,7 @@ export const adminApi = {
     return withFallback(
       async () => {
         try {
-          const res = await axiosClient.delete(`/categories/${id}`);
-          const metaMap = readCategoryMeta();
-          delete metaMap[id];
-          writeCategoryMeta(metaMap);
-          return res;
+          return await axiosClient.delete(`/categories/${id}`);
         } catch (err) {
           if (!isNetworkFallbackError(err)) {
             const msg = err?.message || '';

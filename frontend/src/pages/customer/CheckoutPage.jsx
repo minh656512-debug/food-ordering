@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -12,6 +12,7 @@ import {
   ShoppingBag,
   Ticket,
 } from 'lucide-react';
+import { authApi } from '../../api/authApi';
 import { menuApi } from '../../api/menuApi';
 import { orderApi } from '../../api/orderApi';
 import {
@@ -38,10 +39,16 @@ export default function CheckoutPage() {
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState('');
 
+  const editedFieldsRef = useRef({
+    receiverName: false,
+    receiverPhone: false,
+    deliveryAddress: false,
+  });
+
   const [form, setForm] = useState({
-    receiverName: user?.fullName || 'Nguyễn Văn An',
-    receiverPhone: user?.phone || '0901000001',
-    deliveryAddress: user?.address || '12 Ngõ 45 Trần Cung, Cầu Giấy, Hà Nội',
+    receiverName: user?.fullName || '',
+    receiverPhone: user?.phone || '',
+    deliveryAddress: user?.address || '',
     note: '',
     paymentMethod: 'SEPAY',
   });
@@ -113,6 +120,28 @@ export default function CheckoutPage() {
       setApplyingVoucher(false);
     }
   };
+
+  useEffect(() => {
+    if (user?.role && user.role !== 'CUSTOMER') return;
+    let active = true;
+    authApi
+      .getCustomerProfile()
+      .then((res) => {
+        if (!active) return;
+        const p = res?.data;
+        if (!p) return;
+        setForm((prev) => ({
+          ...prev,
+          receiverName: editedFieldsRef.current.receiverName ? prev.receiverName : prev.receiverName || p.fullName || '',
+          receiverPhone: editedFieldsRef.current.receiverPhone ? prev.receiverPhone : prev.receiverPhone || p.phone || '',
+          deliveryAddress: editedFieldsRef.current.deliveryAddress ? prev.deliveryAddress : prev.deliveryAddress || p.address || '',
+        }));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.accountId, user?.role]);
 
   useEffect(() => {
     const fetchCartAndVouchers = async () => {
@@ -187,7 +216,11 @@ export default function CheckoutPage() {
   };
 
   const handleChange = (e) => {
-    setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    if (name in editedFieldsRef.current) {
+      editedFieldsRef.current[name] = true;
+    }
+    setForm((f) => ({ ...f, [name]: value }));
   };
 
   const handlePlaceOrder = async (e) => {

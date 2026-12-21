@@ -89,3 +89,17 @@ export const changePassword = async (accountId, { currentPassword, newPassword }
     const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
     await authRepository.updatePassword(accountId, passwordHash);
 };
+
+// Cập nhật hoặc gỡ ảnh đại diện của chính người đang đăng nhập.
+export const updateAvatar = async (accountId, avatar) => {
+    const account = await authRepository.findById(accountId);
+    if (!account) {
+        throw new AppError(404, "ACCOUNT_NOT_FOUND", "Không tìm thấy tài khoản");
+    }
+    const cleanAvatar = avatar && String(avatar).trim() ? String(avatar).trim() : null;
+    const updated = await authRepository.updateAvatar(accountId, cleanAvatar);
+    return {
+        accountId: updated.id,
+        avatar: updated.avatar ?? null
+    };
+};

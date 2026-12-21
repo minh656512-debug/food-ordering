@@ -4,6 +4,7 @@ import app, { FRONTEND_DIST_DIR } from "./app.js";
 import { getLanIPv4Addresses } from "./common/utils/network.js";
 import { env } from "./config/env.js";
 import prisma from "./config/prisma.js";
+import { ensureFullAppSchema } from "./config/schemaBootstrap.js";
 import { ensureFavoriteDishTable } from "./modules/menu/favorite.bootstrap.js";
 import { ensureRefundSchema } from "./modules/order/refund.repository.js";
 import { ensureCommissionColumn } from "./modules/order/statistic.commission.js";
@@ -48,6 +49,7 @@ const start = async () => {
         await ensurePromotionTables();
         await ensureCommissionColumn();
         await ensureRefundSchema();
+        await ensureFullAppSchema();
         console.log("Database connected");
 
         app.listen(env.port, env.host, () => {

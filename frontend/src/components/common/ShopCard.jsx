@@ -1,14 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Clock, MapPin, Store } from 'lucide-react';
+import { USE_MOCK } from '../../api/axiosClient';
+import { resolveAssetUrl } from '../../utils/apiUrl';
 import { mergeShopWithMedia } from '../../utils/shopMediaStorage';
 
 const STATUS_LABEL = { OPEN: 'Đang mở cửa', CLOSED: 'Đã đóng cửa' };
 
 export default function ShopCard({ shop }) {
-  const item = mergeShopWithMedia(shop);
-  const coverUrl = item?.cover || item?.coverImage || '';
-  const avatarUrl = item?.avatar || item?.logoImage || '';
+  const item = USE_MOCK ? mergeShopWithMedia(shop) : shop;
+  const coverUrl = resolveAssetUrl(item?.cover || item?.coverImage || '');
+  const avatarUrl = resolveAssetUrl(item?.avatar || item?.logoImage || '');
   const [coverFailed, setCoverFailed] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
 

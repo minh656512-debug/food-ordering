@@ -6,40 +6,51 @@ import AppError from "../utils/AppError.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const REFUND_UPLOAD_DIR = path.resolve(__dirname, "../../../uploads/refunds");
+export const MEDIA_UPLOAD_DIR = path.resolve(__dirname, "../../../uploads/media");
 fs.mkdirSync(REFUND_UPLOAD_DIR, { recursive: true });
+fs.mkdirSync(MEDIA_UPLOAD_DIR, { recursive: true });
 
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
 const ALLOWED_EXT = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 
-const storage = multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, REFUND_UPLOAD_DIR),
-    filename: (_req, file, cb) => {
-        const ext = path.extname(file.originalname || "").toLowerCase();
-        const safeExt = ALLOWED_EXT.has(ext) ? ext : ".jpg";
-        cb(null, `ref_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${safeExt}`);
+const createDiskStorage = (dir, prefix) =>
+    multer.diskStorage({
+        destination: (_req, _file, cb) => cb(null, dir),
+        filename: (_req, file, cb) => {
+            const ext = path.extname(file.originalname || "").toLowerCase();
+            const safeExt = ALLOWED_EXT.has(ext) ? ext : ".jpg";
+            cb(null, `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${safeExt}`);
+        }
+    });
+
+const imageFileFilter = (_req, file, cb) => {
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    if (!ALLOWED_MIME.has(file.mimetype) || (ext && !ALLOWED_EXT.has(ext))) {
+        return cb(
+            new AppError(
+                400,
+                "INVALID_IMAGE_TYPE",
+                "Chỉ chấp nhận ảnh định dạng JPG, PNG hoặc WEBP (tối đa 5MB)"
+            )
+        );
     }
-});
+    cb(null, true);
+};
 
 export const refundImageUpload = multer({
-    storage,
+    storage: createDiskStorage(REFUND_UPLOAD_DIR, "ref"),
     limits: { files: 5, fileSize: MAX_FILE_SIZE },
-    fileFilter: (_req, file, cb) => {
-        const ext = path.extname(file.originalname || "").toLowerCase();
-        if (!ALLOWED_MIME.has(file.mimetype) || (ext && !ALLOWED_EXT.has(ext))) {
-            return cb(
-                new AppError(
-                    400,
-                    "INVALID_IMAGE_TYPE",
-                    "Chỉ chấp nhận ảnh định dạng JPG, PNG hoặc WEBP (tối đa 5MB)"
-                )
-            );
-        }
-        cb(null, true);
-    }
+    fileFilter: imageFileFilter
 });
 
-const hasMagicBytes = (buf) => {
+export const mediaImageUpload = multer({
+    storage: createDiskStorage(MEDIA_UPLOAD_DIR, "media"),
+    limits: { files: 1, fileSize: MAX_FILE_SIZE },
+    fileFilter: imageFileFilter
+});
+
+export const hasMagicBytes = (buf) => {
     if (!Buffer.isBuffer(buf) || buf.length < 12) return false;
     // JPEG: FF D8 FF
     if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true;
@@ -119,4 +130,45 @@ export const validateUploadedImages = (req, _res, next) => {
         cleanupFiles(files);
         return next(err);
     }
+};
+
+const DATA_URL_REGEX = /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/i;
+
+const EXT_BY_MIME = {
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp"
+};
+
+export const saveBase64Image = (dataUrl, prefix = "media") => {
+    if (typeof dataUrl !== "string") {
+        throw new AppError(400, "INVALID_IMAGE_DATA", "Dữ liệu ảnh không hợp lệ");
+    }
+    const match = dataUrl.trim().match(DATA_URL_REGEX);
+    if (!match) {
+        throw new AppError(
+            400,
+            "INVALID_IMAGE_TYPE",
+            "Chỉ chấp nhận ảnh định dạng JPG, PNG hoặc WEBP (base64)"
+        );
+    }
+    const mime = match[1].toLowerCase();
+    const base64Body = match[2].replace(/\s+/g, "");
+    const buffer = Buffer.from(base64Body, "base64");
+    if (!buffer.length || buffer.length > MAX_FILE_SIZE) {
+        throw new AppError(400, "INVALID_IMAGE_SIZE", "Dung lượng ảnh phải từ 1 byte đến 5MB");
+    }
+    if (!hasMagicBytes(buffer)) {
+        throw new AppError(
+            400,
+            "INVALID_IMAGE_CONTENT",
+            "Nội dung tệp không phải ảnh JPG, PNG hoặc WEBP hợp lệ"
+        );
+    }
+    const ext = EXT_BY_MIME[mime] || ".jpg";
+    const safePrefix = String(prefix || "media").replace(/[^a-z0-9_-]/gi, "").slice(0, 20) || "media";
+    const filename = `${safePrefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`;
+    fs.writeFileSync(path.join(MEDIA_UPLOAD_DIR, filename), buffer);
+    return `/uploads/media/${filename}`;
 };

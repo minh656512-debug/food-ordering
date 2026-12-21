@@ -46,6 +46,7 @@ const paginate = (rows, params = {}) => {
 
 const enrichDishItem = (d) => {
   if (!d) return d;
+  if (!USE_MOCK) return d;
   const withImg = mergeDishWithLocalImage(d);
   return {
     ...withImg,
@@ -65,7 +66,7 @@ const enrichDishResponse = (res) => {
 };
 
 const enrichShopResponse = (res) => {
-  if (!res?.data) return res;
+  if (!res?.data || !USE_MOCK) return res;
   if (Array.isArray(res.data)) {
     return { ...res, data: res.data.map(mergeShopWithMedia) };
   }
@@ -351,11 +352,23 @@ export const menuApi = {
   },
   async createCategory(payload) {
     if (USE_MOCK) return { success: true, data: { id: Date.now(), ...payload } };
-    return axiosClient.post('/categories', { name: payload.name, description: payload.description || '' });
+    return axiosClient.post('/categories', {
+      name: payload.name,
+      description: payload.description || '',
+      ...(payload.icon !== undefined ? { icon: payload.icon } : {}),
+      ...(payload.status !== undefined ? { status: payload.status } : {}),
+      ...(payload.parentId !== undefined ? { parentId: payload.parentId } : {}),
+    });
   },
   async updateCategory(id, payload) {
     if (USE_MOCK) return { success: true, data: { id, ...payload } };
-    return axiosClient.put(`/categories/${id}`, { name: payload.name, description: payload.description || '' });
+    return axiosClient.put(`/categories/${id}`, {
+      name: payload.name,
+      description: payload.description || '',
+      ...(payload.icon !== undefined ? { icon: payload.icon } : {}),
+      ...(payload.status !== undefined ? { status: payload.status } : {}),
+      ...(payload.parentId !== undefined ? { parentId: payload.parentId } : {}),
+    });
   },
   async deleteCategory(id) {
     if (USE_MOCK) return { success: true };

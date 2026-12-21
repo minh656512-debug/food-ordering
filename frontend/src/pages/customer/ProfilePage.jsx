@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { USE_MOCK } from '../../api/axiosClient';
 import { authApi } from '../../api/authApi';
+import { uploadApi } from '../../api/uploadApi';
 import { useAuth } from '../../hooks/useAuth';
 import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
+import { resolveAssetUrl } from '../../utils/apiUrl';
 
 export default function ProfilePage() {
   const { user, setUser } = useAuth();
@@ -17,7 +20,10 @@ export default function ProfilePage() {
     address: user?.address || '',
   });
   const [loyaltyPoints, setLoyaltyPoints] = useState(0);
-  const [avatarUrl, setAvatarUrl] = useState(() => (avatarKey ? localStorage.getItem(avatarKey) || '' : ''));
+  const [avatarUrl, setAvatarUrl] = useState(() => {
+    if (!USE_MOCK) return user?.avatar || '';
+    return avatarKey ? localStorage.getItem(avatarKey) || user?.avatar || '' : user?.avatar || '';
+  });
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -35,13 +41,16 @@ export default function ProfilePage() {
 
   useEffect(() => {
     const loadProfile = async () => {
-      if (user?.role && user.role !== 'CUSTOMER') {
+      if (user?.role && user.role !== 'CUSTOMER' && user.role !== 'SELLER') {
         setLoading(false);
         return;
       }
       try {
-        const res = await authApi.getCustomerProfile();
-        const data = res.data;
+        const res =
+          user?.role === 'SELLER'
+            ? await authApi.getSellerProfile()
+            : await authApi.getCustomerProfile();
+        const data = res?.data;
         if (data) {
           setForm({
             fullName: data.fullName || '',
@@ -49,7 +58,17 @@ export default function ProfilePage() {
             phone: data.phone || '',
             address: data.address || '',
           });
-          setLoyaltyPoints(data.loyaltyPoints ?? 0);
+          if (user?.role !== 'SELLER') {
+            setLoyaltyPoints(data.loyaltyPoints ?? 0);
+          }
+          if (data.avatar !== undefined) {
+            setAvatarUrl(data.avatar || '');
+            if (!USE_MOCK && user) {
+              const nextUser = { ...user, avatar: data.avatar || null };
+              localStorage.setItem('currentUser', JSON.stringify(nextUser));
+              setUser(nextUser);
+            }
+          }
         }
       } catch (err) {
         setError(err?.message || 'Không thể tải thông tin hồ sơ');
@@ -58,7 +77,7 @@ export default function ProfilePage() {
       }
     };
     loadProfile();
-  }, [user?.role]);
+  }, [user?.role, user?.accountId]);
 
   useRealtimeRefresh(
     ['orders', 'profile'],
@@ -80,7 +99,7 @@ export default function ProfilePage() {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
-  const handleAvatarFile = (e) => {
+  const handleAvatarFile = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -93,27 +112,70 @@ export default function ProfilePage() {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || '');
-      if (avatarKey) {
-        localStorage.setItem(avatarKey, result);
-        window.dispatchEvent(new Event('avatar-updated'));
+    if (USE_MOCK) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result || '');
+        if (avatarKey) {
+          localStorage.setItem(avatarKey, result);
+          window.dispatchEvent(new Event('avatar-updated'));
+        }
+        setAvatarUrl(result);
+        setError('');
+        setSuccess('Đã cập nhật ảnh đại diện');
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    setError('');
+    setSuccess('');
+    try {
+      const uploadedUrl = await uploadApi.uploadImageFile(file, 'avatar');
+      if (!uploadedUrl) {
+        throw new Error('Không nhận được đường dẫn ảnh từ máy chủ');
       }
-      setAvatarUrl(result);
-      setError('');
+      await authApi.updateMyAvatar(uploadedUrl);
+      setAvatarUrl(uploadedUrl);
+      if (user) {
+        const nextUser = { ...user, avatar: uploadedUrl };
+        localStorage.setItem('currentUser', JSON.stringify(nextUser));
+        setUser(nextUser);
+      }
+      window.dispatchEvent(new Event('avatar-updated'));
       setSuccess('Đã cập nhật ảnh đại diện');
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      setError(err?.message || 'Không thể tải ảnh đại diện lên máy chủ');
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
-  const handleRemoveAvatar = () => {
-    if (avatarKey) {
-      localStorage.removeItem(avatarKey);
-      window.dispatchEvent(new Event('avatar-updated'));
+  const handleRemoveAvatar = async () => {
+    if (USE_MOCK) {
+      if (avatarKey) {
+        localStorage.removeItem(avatarKey);
+        window.dispatchEvent(new Event('avatar-updated'));
+      }
+      setAvatarUrl('');
+      setSuccess('Đã gỡ ảnh đại diện');
+      return;
     }
-    setAvatarUrl('');
-    setSuccess('Đã gỡ ảnh đại diện');
+    setError('');
+    setSuccess('');
+    try {
+      await authApi.updateMyAvatar(null);
+      setAvatarUrl('');
+      if (user) {
+        const nextUser = { ...user, avatar: null };
+        localStorage.setItem('currentUser', JSON.stringify(nextUser));
+        setUser(nextUser);
+      }
+      window.dispatchEvent(new Event('avatar-updated'));
+      setSuccess('Đã gỡ ảnh đại diện');
+    } catch (err) {
+      setError(err?.message || 'Không thể gỡ ảnh đại diện');
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -137,7 +199,7 @@ export default function ProfilePage() {
 
       if (user?.role === 'CUSTOMER') {
         const res = await authApi.updateCustomerProfile(payload);
-        const updated = res.data;
+        const updated = res?.data;
         if (updated) {
           setForm({
             fullName: updated.fullName || '',
@@ -146,10 +208,29 @@ export default function ProfilePage() {
             address: updated.address || '',
           });
         }
+      } else if (user?.role === 'SELLER') {
+        const sellerPayload = {
+          fullName: payload.fullName,
+          email: payload.email,
+          phone: payload.phone,
+        };
+        const res = await authApi.updateSellerProfile(sellerPayload);
+        const updated = res?.data;
+        if (updated) {
+          setForm((prev) => ({
+            ...prev,
+            fullName: updated.fullName || '',
+            email: updated.email || '',
+            phone: updated.phone || '',
+          }));
+        }
       }
 
       if (user) {
-        const nextUser = { ...user, ...payload };
+        const nextUser =
+          user.role === 'SELLER'
+            ? { ...user, fullName: payload.fullName, email: payload.email, phone: payload.phone }
+            : { ...user, ...payload };
         localStorage.setItem('currentUser', JSON.stringify(nextUser));
         setUser(nextUser);
       }
@@ -243,7 +324,7 @@ export default function ProfilePage() {
           <div className="flex flex-col items-center text-center space-y-3">
             {avatarUrl ? (
               <img
-                src={avatarUrl}
+                src={resolveAssetUrl(avatarUrl)}
                 alt={displayName}
                 className="w-24 h-24 rounded-full object-cover border-2 border-sky-200"
               />
@@ -354,17 +435,19 @@ export default function ProfilePage() {
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">Địa chỉ giao hàng</label>
-              <input
-                name="address"
-                type="text"
-                value={form.address}
-                onChange={handleChange}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-sky-200 text-sm text-slate-900 focus:outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100 transition-colors"
-                placeholder="Số nhà, tên đường, phường/xã, quận/huyện"
-              />
-            </div>
+            {user?.role !== 'SELLER' && (
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">Địa chỉ giao hàng</label>
+                <input
+                  name="address"
+                  type="text"
+                  value={form.address}
+                  onChange={handleChange}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-sky-200 text-sm text-slate-900 focus:outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100 transition-colors"
+                  placeholder="Số nhà, tên đường, phường/xã, quận/huyện"
+                />
+              </div>
+            )}
 
             <div className="pt-2 flex justify-end">
               <button

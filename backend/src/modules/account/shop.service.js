@@ -6,6 +6,18 @@ import { toPublicShop } from "./shop.public.mapper.js";
 import { toPage } from "../order/order.mapper.js";
 import * as shopRepository from "./shop.repository.js";
 
+const normalizeShopPayload = (data = {}) => {
+    const { cover, coverImage, avatar, cuisineType, licenseImage, ...rest } = data;
+    const normalized = { ...rest };
+    if (avatar !== undefined) normalized.avatar = avatar || null;
+    if (coverImage !== undefined || cover !== undefined) {
+        normalized.coverImage = (coverImage !== undefined ? coverImage : cover) || null;
+    }
+    if (cuisineType !== undefined) normalized.cuisineType = cuisineType || null;
+    if (licenseImage !== undefined) normalized.licenseImage = licenseImage || null;
+    return normalized;
+};
+
 // Người bán gửi đăng ký cửa hàng. Cửa hàng mới luôn ở trạng thái chờ duyệt,
 // nên chưa đăng món được cho tới khi quản trị viên duyệt.
 export const registerShop = async (accountId, data) => {
@@ -21,7 +33,7 @@ export const registerShop = async (accountId, data) => {
     }
 
     const shop = await shopRepository.create({
-        ...data,
+        ...normalizeShopPayload(data),
         sellerId: seller.id,
         status: SHOP_STATUS.PENDING_APPROVAL
     });
@@ -74,7 +86,7 @@ export const getMyShop = async (accountId) =>
 export const updateMyShop = async (accountId, data) => {
     const shop = await findMyShopOrFail(accountId);
     assertApproved(shop);
-    const updated = await shopRepository.update(shop.id, data);
+    const updated = await shopRepository.update(shop.id, normalizeShopPayload(data));
     return shopMapper.toShopResponse(updated);
 };
 

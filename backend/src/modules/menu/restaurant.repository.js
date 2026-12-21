@@ -124,3 +124,63 @@ export const createReview = ({ customerId, dishId, orderId, rating, comment }, d
       dish: { select: { id: true, name: true, image: true } },
     },
   });
+
+export const countFollowers = (shopId, db = prisma) =>
+  db.shopFollow.count({ where: { shopId: Number(shopId) } });
+
+export const findFollow = (customerId, shopId, db = prisma) =>
+  db.shopFollow.findUnique({
+    where: {
+      customerId_shopId: {
+        customerId: Number(customerId),
+        shopId: Number(shopId),
+      },
+    },
+  });
+
+export const findFollowedShopIds = async (customerId, db = prisma) => {
+  const rows = await db.shopFollow.findMany({
+    where: { customerId: Number(customerId) },
+    select: { shopId: true },
+    orderBy: { createdAt: "desc" },
+  });
+  return rows.map((r) => Number(r.shopId));
+};
+
+export const findFollowedShops = (customerId, db = prisma) =>
+  db.shopFollow.findMany({
+    where: { customerId: Number(customerId) },
+    include: {
+      shop: {
+        select: {
+          id: true,
+          name: true,
+          address: true,
+          phone: true,
+          description: true,
+          openingHours: true,
+          avatar: true,
+          coverImage: true,
+          cuisineType: true,
+          status: true,
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+export const createFollow = (customerId, shopId, db = prisma) =>
+  db.shopFollow.create({
+    data: {
+      customerId: Number(customerId),
+      shopId: Number(shopId),
+    },
+  });
+
+export const deleteFollow = (customerId, shopId, db = prisma) =>
+  db.shopFollow.deleteMany({
+    where: {
+      customerId: Number(customerId),
+      shopId: Number(shopId),
+    },
+  });

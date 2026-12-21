@@ -16,6 +16,7 @@ import { sellerApi } from '../../api/sellerApi';
 import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { formatDateTime } from '../../utils/orderMeta';
+import { resolveAssetUrl } from '../../utils/apiUrl';
 import {
   AdminErrorBanner,
   AdminPageHeader,
@@ -335,7 +336,7 @@ export default function ShopRegisterPage() {
             <div className="flex flex-wrap items-center gap-4">
               {form.licenseImage ? (
                 <img
-                  src={form.licenseImage}
+                  src={resolveAssetUrl(form.licenseImage)}
                   alt="Ảnh hồ sơ quán"
                   className="h-20 w-28 rounded-xl border border-slate-200 object-cover"
                 />

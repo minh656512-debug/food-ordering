@@ -4,6 +4,7 @@ import auth from "./common/middlewares/auth.js";
 import authorize from "./common/middlewares/authorize.js";
 import { ok } from "./common/utils/apiResponse.js";
 import realtimeRoutes from "./common/realtime/realtime.routes.js";
+import uploadRoutes from "./common/uploads/upload.routes.js";
 import accountRoutes from "./modules/account/account.routes.js";
 import authRoutes from "./modules/account/auth.routes.js";
 import customerRoutes from "./modules/account/customer.routes.js";
@@ -13,7 +14,7 @@ import shopSellerRoutes from "./modules/account/shop.seller.routes.js";
 import sellerAdminRoutes from "./modules/account/seller.admin.routes.js";
 import accountAdminRoutes from "./modules/account/account.admin.routes.js";
 import categoryRoutes from "./modules/menu/category.routes.js"
-import dishRoutes from "./modules/menu/dish.routes.js";
+import dishRoutes, { sellerDishRoutes } from "./modules/menu/dish.routes.js";
 import cartRoutes from "./modules/menu/cart.routes.js";
 import restaurantRoutes from "./modules/menu/restaurant.routes.js";
 import reviewRoutes, { adminReviewRoutes, sellerReviewRoutes } from "./modules/menu/review.routes.js";
@@ -52,6 +53,7 @@ const router = Router();
 
 router.get("/health", (req, res) => res.json(ok(null, "Food Ordering API is running")));
 router.use("/realtime", realtimeRoutes);
+router.use("/uploads", uploadRoutes);
 
 // ---------------------------------------------------------------------
 // Phân quyền theo nhóm đường dẫn
@@ -83,6 +85,7 @@ router.use("/orders", orderRoutes);
 router.use("/orders", refundRoutes);
 
 router.use("/seller/orders", sellerOrderRoutes);
+router.use("/seller/dishes", sellerDishRoutes);
 router.use("/seller/refunds", sellerRefundRoutes);
 router.use("/seller/revenue", sellerRevenueRoutes);
 router.use("/seller/promotions", sellerPromotionRoutes);

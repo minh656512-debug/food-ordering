@@ -9,5 +9,6 @@ export const toSellerResponse = (seller, shop) => ({
     fullName: seller.fullName,
     email: seller.email,
     phone: seller.phone,
+    avatar: seller.account?.avatar ?? null,
     shop: shop ? toShopSummary(shop) : null
 });

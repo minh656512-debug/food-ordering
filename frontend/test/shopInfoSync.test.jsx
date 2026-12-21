@@ -7,7 +7,6 @@ import { ToastProvider } from '../src/context/ToastContext';
 import AppRoutes from '../src/routes/AppRoutes';
 import { getMockAdminStore } from '../src/mocks/mockSessionStore';
 import { initialMockDb } from '../src/mocks/mockDatabase';
-import { SHOP_MEDIA_KEY } from '../src/utils/shopMediaStorage';
 
 const renderApp = (route) =>
   render(
@@ -198,8 +197,8 @@ describe('ShopInfoPage -> Đồng bộ thông tin cửa hàng sang phía Khách 
           success: true,
           data: {
             ...serverShop,
-            coverImage: null,
-            logoImage: null,
+            coverImage: serverShop.coverImage ?? null,
+            logoImage: serverShop.avatar ?? null,
             prepTime: '15 - 25 phút',
             deliveryFee: 0,
             averageRating: 0,
@@ -212,9 +211,21 @@ describe('ShopInfoPage -> Đồng bộ thông tin cửa hàng sang phía Khách 
       return { success: true, data: [] };
     });
 
+    const mockPost = vi.fn(async (url, body) => {
+      if (url === '/uploads/base64') {
+        const suffix = body?.prefix === 'shop-cover' ? 'cover-10.jpg' : 'avatar-10.jpg';
+        return {
+          success: true,
+          message: 'Tải ảnh thành công',
+          data: { url: `/uploads/media/${suffix}` },
+        };
+      }
+      return { success: true, data: body };
+    });
+
     vi.doMock('../src/api/axiosClient', () => ({
       USE_MOCK: false,
-      default: { get: mockGet, put: mockPut, patch: vi.fn(), post: vi.fn(), delete: vi.fn() },
+      default: { get: mockGet, put: mockPut, patch: vi.fn(), post: mockPost, delete: vi.fn() },
     }));
 
     const { sellerApi } = await import('../src/api/sellerApi');
@@ -231,28 +242,34 @@ describe('ShopInfoPage -> Đồng bộ thông tin cửa hàng sang phía Khách 
       cover: 'data:image/jpeg;base64,cover-10',
     });
 
+    expect(mockPost).toHaveBeenCalledWith('/uploads/base64', {
+      dataUrl: 'data:image/jpeg;base64,avatar-10',
+      prefix: 'shop-avatar',
+    });
+    expect(mockPost).toHaveBeenCalledWith('/uploads/base64', {
+      dataUrl: 'data:image/jpeg;base64,cover-10',
+      prefix: 'shop-cover',
+    });
     expect(mockPut).toHaveBeenCalledWith('/seller/shop', {
       name: 'Bún Bò Huế Gia Truyền Mới',
       address: 'Số 10 Thôn Bầu, Đông Anh, Hà Nội',
       phone: '0987654321',
       description: 'Nước dùng xương hầm 12 giờ',
       openingHours: '06:00 - 22:00',
+      avatar: '/uploads/media/avatar-10.jpg',
+      coverImage: '/uploads/media/cover-10.jpg',
     });
     expect(updateRes.data.name).toBe('Bún Bò Huế Gia Truyền Mới');
 
-    const savedMedia = JSON.parse(localStorage.getItem(SHOP_MEDIA_KEY) || '{}');
-    expect(savedMedia['10']?.avatar).toBe('data:image/jpeg;base64,avatar-10');
-    expect(savedMedia['10']?.cover).toBe('data:image/jpeg;base64,cover-10');
-
     const shopsRes = await menuApi.getShops({ limit: 50 });
     expect(shopsRes.data.items[0].name).toBe('Bún Bò Huế Gia Truyền Mới');
-    expect(shopsRes.data.items[0].coverImage).toBe('data:image/jpeg;base64,cover-10');
-    expect(shopsRes.data.items[0].logoImage).toBe('data:image/jpeg;base64,avatar-10');
+    expect(shopsRes.data.items[0].coverImage).toBe('/uploads/media/cover-10.jpg');
+    expect(shopsRes.data.items[0].avatar).toBe('/uploads/media/avatar-10.jpg');
 
     const detailRes = await restaurantApi.getRestaurantById(10);
     expect(detailRes.data.name).toBe('Bún Bò Huế Gia Truyền Mới');
     expect(detailRes.data.phone).toBe('0987654321');
-    expect(detailRes.data.coverImage).toBe('data:image/jpeg;base64,cover-10');
-    expect(detailRes.data.logoImage).toBe('data:image/jpeg;base64,avatar-10');
+    expect(detailRes.data.coverImage).toBe('/uploads/media/cover-10.jpg');
+    expect(detailRes.data.avatar).toBe('/uploads/media/avatar-10.jpg');
   });
 });

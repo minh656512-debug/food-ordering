@@ -16,15 +16,18 @@ import {
   LayoutDashboard,
   Star,
 } from 'lucide-react';
+import { USE_MOCK } from '../../api/axiosClient';
 import { menuApi } from '../../api/menuApi';
+import { resolveAssetUrl } from '../../utils/apiUrl';
 import { useAuth } from '../../hooks/useAuth';
 import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { resetScrollToTop } from '../common/ScrollToTop';
 
 const getStoredAvatar = (user) => {
   if (!user) return '';
+  if (!USE_MOCK) return resolveAssetUrl(user.avatar || '');
   const key = `userAvatar_${user.accountId || user.username}`;
-  return localStorage.getItem(key) || '';
+  return localStorage.getItem(key) || resolveAssetUrl(user.avatar || '');
 };
 
 export default function Header({ floating = false }) {

@@ -23,6 +23,7 @@ import {
   UtensilsCrossed,
   Zap,
 } from 'lucide-react';
+import { USE_MOCK } from '../../api/axiosClient';
 import { menuApi } from '../../api/menuApi';
 import { getMockAdminStore } from '../../mocks/mockSessionStore';
 import { mergeShopWithMedia, subscribeShopUpdates } from '../../utils/shopMediaStorage';
@@ -105,40 +106,55 @@ export default function HomePage() {
 
   const fetchData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
-    const store = getMockAdminStore();
+    const store = USE_MOCK ? getMockAdminStore() : null;
+    const formatShop = (s) => (USE_MOCK ? mergeShopWithMedia(s) : s);
     try {
       const [catRes, dishRes, shopRes] = await Promise.allSettled([
         menuApi.getCategories(),
         menuApi.getDishes({ limit: 50 }),
-        menuApi.getShops ? menuApi.getShops({ limit: 50 }) : Promise.resolve({ data: store.shops }),
+        menuApi.getShops
+          ? menuApi.getShops({ limit: 50 })
+          : Promise.resolve({ data: store ? store.shops : [] }),
       ]);
 
       if (catRes.status === 'fulfilled' && catRes.value?.data) {
         setCategories(catRes.value.data);
-      } else {
+      } else if (USE_MOCK && store) {
         setCategories(store.categories);
+      } else if (!silent) {
+        setCategories([]);
       }
 
       if (dishRes.status === 'fulfilled' && dishRes.value?.data) {
         const rawDishes = dishRes.value.data;
         const list = Array.isArray(rawDishes) ? rawDishes : rawDishes.items || [];
         setDishes(list.filter((d) => !d.status || d.status === 'AVAILABLE'));
-      } else {
+      } else if (USE_MOCK && store) {
         setDishes(store.dishes.filter((d) => d.status === 'AVAILABLE'));
+      } else if (!silent) {
+        setDishes([]);
       }
 
       if (shopRes.status === 'fulfilled' && shopRes.value?.data) {
         const rawShops = Array.isArray(shopRes.value.data)
           ? shopRes.value.data
           : shopRes.value.data.items || [];
-        setShops(rawShops.filter((s) => s.status === 'OPEN').map(mergeShopWithMedia));
-      } else {
-        setShops(store.shops.filter((s) => s.status === 'OPEN').map(mergeShopWithMedia));
+        setShops(rawShops.filter((s) => s.status === 'OPEN').map(formatShop));
+      } else if (USE_MOCK && store) {
+        setShops(store.shops.filter((s) => s.status === 'OPEN').map(formatShop));
+      } else if (!silent) {
+        setShops([]);
       }
     } catch {
-      setCategories(store.categories);
-      setDishes(store.dishes.filter((d) => d.status === 'AVAILABLE'));
-      setShops(store.shops.filter((s) => s.status === 'OPEN').map(mergeShopWithMedia));
+      if (USE_MOCK && store) {
+        setCategories(store.categories);
+        setDishes(store.dishes.filter((d) => d.status === 'AVAILABLE'));
+        setShops(store.shops.filter((s) => s.status === 'OPEN').map(formatShop));
+      } else if (!silent) {
+        setCategories([]);
+        setDishes([]);
+        setShops([]);
+      }
     } finally {
       if (!silent) setLoading(false);
     }

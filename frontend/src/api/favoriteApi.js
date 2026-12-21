@@ -158,10 +158,12 @@ export const favoriteApi = {
       const items = rawItems.map((it) => ({
         ...it,
         dish: it.dish
-          ? mergeDishWithLocalImage({
-              ...it.dish,
-              shop: it.dish.shop ? mergeShopWithMedia(it.dish.shop) : null,
-            })
+          ? USE_MOCK
+            ? mergeDishWithLocalImage({
+                ...it.dish,
+                shop: it.dish.shop ? mergeShopWithMedia(it.dish.shop) : null,
+              })
+            : it.dish
           : null,
       }));
       return {

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Search, Store, X } from 'lucide-react';
 import ShopCard from '../../components/common/ShopCard';
+import { USE_MOCK } from '../../api/axiosClient';
 import { menuApi } from '../../api/menuApi';
 import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { getMockAdminStore } from '../../mocks/mockSessionStore';
@@ -43,16 +44,21 @@ export default function RestaurantsPage() {
 
   const loadShops = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
+    const formatShop = (s) => (USE_MOCK ? mergeShopWithMedia(s) : s);
     try {
       const res = await menuApi.getShops({ limit: 50 });
       const rows = Array.isArray(res?.data) ? res.data : res?.data?.items || [];
-      setShops(rows.filter((s) => s.status === 'OPEN').map(mergeShopWithMedia));
+      setShops(rows.filter((s) => s.status === 'OPEN').map(formatShop));
     } catch {
-      setShops(
-        getMockAdminStore()
-          .shops.filter((s) => s.status === 'OPEN')
-          .map(mergeShopWithMedia)
-      );
+      if (USE_MOCK) {
+        setShops(
+          getMockAdminStore()
+            .shops.filter((s) => s.status === 'OPEN')
+            .map(formatShop)
+        );
+      } else if (!silent) {
+        setShops([]);
+      }
     } finally {
       if (!silent) setLoading(false);
     }

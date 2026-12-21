@@ -86,11 +86,17 @@ const buildDishRankSets = (dishes = [], soldMap = new Map()) => {
   return { popularIds, newIds };
 };
 
-export const getRestaurantDetail = async (id) => {
+export const getRestaurantDetail = async (id, customerId = null) => {
   const shop = await assertPublicRestaurant(id);
-  const [dishes, reviews] = await Promise.all([
+  const [dishes, reviews, followerCount, followRow] = await Promise.all([
     restaurantRepository.findDishesByShopId(shop.id),
     restaurantRepository.findReviewsByShopId(shop.id),
+    typeof restaurantRepository.countFollowers === "function"
+      ? restaurantRepository.countFollowers(shop.id)
+      : Promise.resolve(0),
+    customerId && typeof restaurantRepository.findFollow === "function"
+      ? restaurantRepository.findFollow(customerId, shop.id)
+      : Promise.resolve(null),
   ]);
 
   const { averageRating, totalReviews, distribution } = summarizeReviews(reviews);
@@ -104,9 +110,12 @@ export const getRestaurantDetail = async (id) => {
     phone: shop.phone,
     description: shop.description,
     openingHours: shop.openingHours,
+    cuisineType: shop.cuisineType || null,
     status: shop.status,
-    coverImage: firstWithImage?.image || null,
-    logoImage: firstWithImage?.image || null,
+    avatar: shop.avatar || null,
+    cover: shop.coverImage || null,
+    coverImage: shop.coverImage || firstWithImage?.image || null,
+    logoImage: shop.avatar || firstWithImage?.image || null,
     prepTime: DEFAULT_PREP_TIME,
     deliveryFee: 0,
     averageRating,
@@ -114,6 +123,60 @@ export const getRestaurantDetail = async (id) => {
     ratingDistribution: distribution,
     totalDishes: dishes.length,
     availableDishes,
+    followerCount: Number(followerCount || 0),
+    isFollowed: Boolean(followRow),
+  };
+};
+
+export const getFollowedRestaurants = async (customerId) => {
+  if (!customerId) {
+    throw new AppError(401, "UNAUTHORIZED", "Vui lòng đăng nhập");
+  }
+  const rows = await restaurantRepository.findFollowedShops(customerId);
+  return rows.map((row) => ({
+    shopId: Number(row.shopId),
+    followedAt: row.createdAt ? new Date(row.createdAt).toISOString() : null,
+    shop: row.shop
+      ? {
+          id: row.shop.id,
+          name: row.shop.name,
+          address: row.shop.address,
+          phone: row.shop.phone,
+          description: row.shop.description,
+          openingHours: row.shop.openingHours,
+          avatar: row.shop.avatar ?? null,
+          cover: row.shop.coverImage ?? null,
+          coverImage: row.shop.coverImage ?? null,
+          logoImage: row.shop.avatar ?? null,
+          cuisineType: row.shop.cuisineType ?? null,
+          status: row.shop.status,
+        }
+      : null,
+  }));
+};
+
+export const toggleFollowRestaurant = async (id, customerId) => {
+  if (!customerId) {
+    throw new AppError(401, "UNAUTHORIZED", "Vui lòng đăng nhập để theo dõi nhà hàng");
+  }
+  const shop = await assertPublicRestaurant(id);
+  const existing = await restaurantRepository.findFollow(customerId, shop.id);
+  let isFollowed;
+  if (existing) {
+    await restaurantRepository.deleteFollow(customerId, shop.id);
+    isFollowed = false;
+  } else {
+    await restaurantRepository.createFollow(customerId, shop.id);
+    isFollowed = true;
+  }
+  const followerCount =
+    typeof restaurantRepository.countFollowers === "function"
+      ? await restaurantRepository.countFollowers(shop.id)
+      : 0;
+  return {
+    shopId: shop.id,
+    isFollowed,
+    followerCount: Number(followerCount || 0),
   };
 };
 

@@ -16,17 +16,26 @@ export const getById = asyncHandler(async (req, res) => {
   res.status(200).json(ok(dish));
 });
 
+export const getSellerDishes = asyncHandler(async (req, res) => {
+  const dishes = await dishService.getSellerDishes(req.user.accountId);
+  res.status(200).json(ok(dishes));
+});
+
 export const create = asyncHandler(async (req, res) => {
-  const newDish = await dishService.createDish(req.body);
+  const newDish = await dishService.createSellerDish(req.user.accountId, req.body);
   res.status(201).json(ok(newDish, "Thêm món ăn thành công"));
 });
 
 export const update = asyncHandler(async (req, res) => {
-  const updatedDish = await dishService.updateDish(req.params.id, req.body);
+  const updatedDish = await dishService.updateSellerDish(
+    req.user.accountId,
+    req.params.id,
+    req.body
+  );
   res.status(200).json(ok(updatedDish, "Cập nhật món ăn thành công"));
 });
 
 export const remove = asyncHandler(async (req, res) => {
-  await dishService.deleteDish(req.params.id);
+  await dishService.deleteSellerDish(req.user.accountId, req.params.id);
   res.status(200).json(ok(null, "Xóa món ăn thành công"));
 });

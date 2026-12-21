@@ -3,6 +3,8 @@ import AppError from '../../common/utils/AppError.js';
 import * as dishMapper from './dish.mapper.js';
 import * as favoriteService from './favorite.service.js';
 import * as categoryService from './category.service.js';
+import * as sellerRepository from '../account/seller.repository.js';
+import * as shopRepository from '../account/shop.repository.js';
 import { toPage } from '../order/order.mapper.js';
 
 export const searchDishes = async (
@@ -118,4 +120,148 @@ export const updateDish = async (id, data) => {
 
 export const deleteDish = async (id) => {
   return await dishRepository.remove(id);
+};
+
+// ---------------------------------------------------------------------
+// Quản lý thực đơn dành cho người bán (lấy đủ AVAILABLE + UNAVAILABLE, kiểm tra quyền sở hữu)
+// ---------------------------------------------------------------------
+const VALID_DISH_STATUS = new Set(['AVAILABLE', 'UNAVAILABLE']);
+
+const findSellerShopOrFail = async (accountId, { requireApproved = false } = {}) => {
+  const seller = await sellerRepository.findByAccountId(accountId);
+  if (!seller) {
+    throw new AppError(404, 'SELLER_NOT_FOUND', 'Không tìm thấy hồ sơ người bán');
+  }
+  const shop = await shopRepository.findLatestBySellerId(seller.id);
+  if (!shop) {
+    throw new AppError(404, 'SHOP_NOT_FOUND', 'Bạn chưa đăng ký cửa hàng');
+  }
+  if (requireApproved && shop.status !== 'OPEN' && shop.status !== 'CLOSED') {
+    throw new AppError(403, 'SHOP_NOT_APPROVED', 'Cửa hàng của bạn chưa được duyệt');
+  }
+  return shop;
+};
+
+const sanitizeDishPayload = (data = {}, { partial = false } = {}) => {
+  const payload = {};
+
+  if (!partial || data.name !== undefined) {
+    const cleanName = String(data.name ?? '').trim();
+    if (!cleanName) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Tên món ăn không được để trống');
+    }
+    if (cleanName.length > 255) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Tên món ăn tối đa 255 ký tự');
+    }
+    payload.name = cleanName;
+  }
+
+  if (data.description !== undefined) {
+    payload.description = data.description === null ? null : String(data.description).trim() || null;
+  }
+
+  if (!partial || data.price !== undefined) {
+    const priceNum = Number(data.price);
+    if (!Number.isFinite(priceNum) || priceNum <= 0) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Giá món ăn phải lớn hơn 0');
+    }
+    payload.price = Math.round(priceNum);
+  }
+
+  if (!partial || data.categoryId !== undefined) {
+    const catId = Number(data.categoryId);
+    if (!Number.isInteger(catId) || catId < 1) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Danh mục món ăn không hợp lệ');
+    }
+    payload.categoryId = catId;
+  }
+
+  if (data.status !== undefined) {
+    const upper = String(data.status ?? '').trim().toUpperCase();
+    if (!VALID_DISH_STATUS.has(upper)) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Trạng thái món ăn chỉ nhận AVAILABLE hoặc UNAVAILABLE');
+    }
+    payload.status = upper;
+  } else if (!partial) {
+    payload.status = 'AVAILABLE';
+  }
+
+  if (data.image !== undefined) {
+    const cleanImg = data.image === null ? '' : String(data.image).trim();
+    if (cleanImg.length > 500) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Đường dẫn ảnh món ăn tối đa 500 ký tự');
+    }
+    payload.image = cleanImg || null;
+  }
+
+  return payload;
+};
+
+export const getSellerDishes = async (accountId) => {
+  const shop = await findSellerShopOrFail(accountId);
+  const rows = await dishRepository.findByShopIdForSeller(shop.id);
+  return rows.map((d) => dishMapper.toDishResponse(d));
+};
+
+export const createSellerDish = async (accountId, data = {}) => {
+  const shop = await findSellerShopOrFail(accountId, { requireApproved: true });
+  const payload = sanitizeDishPayload(data, { partial: false });
+  const created = await dishRepository.create({
+    ...payload,
+    shopId: shop.id
+  });
+  const full =
+    typeof dishRepository.findByIdWithRelations === 'function'
+      ? await dishRepository.findByIdWithRelations(created.id)
+      : created;
+  return dishMapper.toDishResponse(full || created);
+};
+
+export const updateSellerDish = async (accountId, dishId, data = {}) => {
+  const safeId = Number(dishId);
+  if (!Number.isInteger(safeId) || safeId < 1) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Mã món ăn không hợp lệ');
+  }
+  const shop = await findSellerShopOrFail(accountId, { requireApproved: true });
+  const existing = await dishRepository.getDishById(safeId);
+  if (!existing) {
+    throw new AppError(404, 'DISH_NOT_FOUND', 'Không tìm thấy món ăn');
+  }
+  if (Number(existing.shopId) !== Number(shop.id)) {
+    throw new AppError(403, 'FORBIDDEN', 'Bạn chỉ được chỉnh sửa món ăn của cửa hàng mình');
+  }
+  const payload = sanitizeDishPayload(data, { partial: true });
+  const updated = await dishRepository.update(safeId, payload);
+  const full =
+    typeof dishRepository.findByIdWithRelations === 'function'
+      ? await dishRepository.findByIdWithRelations(updated.id)
+      : updated;
+  return dishMapper.toDishResponse(full || updated);
+};
+
+export const deleteSellerDish = async (accountId, dishId) => {
+  const safeId = Number(dishId);
+  if (!Number.isInteger(safeId) || safeId < 1) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Mã món ăn không hợp lệ');
+  }
+  const shop = await findSellerShopOrFail(accountId, { requireApproved: true });
+  const existing = await dishRepository.getDishById(safeId);
+  if (!existing) {
+    throw new AppError(404, 'DISH_NOT_FOUND', 'Không tìm thấy món ăn');
+  }
+  if (Number(existing.shopId) !== Number(shop.id)) {
+    throw new AppError(403, 'FORBIDDEN', 'Bạn chỉ được xóa món ăn của cửa hàng mình');
+  }
+  try {
+    return await dishRepository.remove(safeId);
+  } catch (err) {
+    if (err?.code === 'P2003') {
+      throw new AppError(
+        409,
+        'DISH_IN_USE',
+        'Món đã nằm trong đơn hàng trước đó. Hãy chuyển sang "Hết món" thay vì xóa.'
+      );
+    }
+    throw err;
+  }
 };

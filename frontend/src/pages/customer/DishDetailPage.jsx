@@ -7,6 +7,7 @@ import DishReviewsSection from '../../components/reviews/DishReviewsSection';
 import { useAddToCart, useOrderNow } from '../../hooks/useAddToCart';
 import { useFavorites } from '../../hooks/useFavorites';
 import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
+import { resolveAssetUrl } from '../../utils/apiUrl';
 import { formatMoney } from '../../utils/formatMoney';
 
 export default function DishDetailPage() {
@@ -78,7 +79,7 @@ export default function DishDetailPage() {
         <div className="relative aspect-[4/3] md:aspect-auto md:min-h-[340px] bg-sky-50 flex items-center justify-center overflow-hidden">
           {dish.image && !imgError ? (
             <img
-              src={dish.image}
+              src={resolveAssetUrl(dish.image)}
               alt={dish.name}
               onError={() => setImgError(true)}
               className="w-full h-full object-cover"
