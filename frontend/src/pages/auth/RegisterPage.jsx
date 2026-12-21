@@ -19,10 +19,57 @@ export default function RegisterPage() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [success, setSuccess] = useState('');
 
   const handleChange = (e) => {
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[name];
+        return next;
+      });
+    }
+  };
+
+  const validateForm = () => {
+    const errs = {};
+    const uname = form.username.trim();
+    const fname = form.fullName.trim();
+    const email = form.email.trim();
+    const phone = form.phone.trim();
+
+    if (!uname) {
+      errs.username = 'Vui lòng nhập tên đăng nhập.';
+    } else if (uname.length < 3 || uname.length > 50 || !/^[a-zA-Z0-9_.-]+$/.test(uname)) {
+      errs.username = 'Tên đăng nhập từ 3–50 ký tự, chỉ gồm chữ, số, dấu gạch dưới, gạch ngang hoặc chấm.';
+    }
+
+    if (!form.password) {
+      errs.password = 'Vui lòng nhập mật khẩu.';
+    } else if (form.password.length < 6 || form.password.length > 72) {
+      errs.password = 'Mật khẩu phải từ 6 đến 72 ký tự.';
+    }
+
+    if (!fname) {
+      errs.fullName = 'Vui lòng nhập họ và tên.';
+    }
+
+    if (!email) {
+      errs.email = 'Vui lòng nhập email.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errs.email = 'Email không hợp lệ.';
+    }
+
+    if (!phone) {
+      errs.phone = 'Vui lòng nhập số điện thoại.';
+    } else if (!/^(0|\+84)\d{8,10}$/.test(phone.replace(/[\s.-]/g, ''))) {
+      errs.phone = 'Số điện thoại không hợp lệ (ví dụ: 0901234567 hoặc +84901234567).';
+    }
+
+    return errs;
   };
 
   const handleRegister = async (e) => {
@@ -30,26 +77,51 @@ export default function RegisterPage() {
     if (loading) return;
     setError('');
     setSuccess('');
+    setFieldErrors({});
 
-    if (
-      !form.username.trim() ||
-      !form.password ||
-      !form.fullName.trim() ||
-      !form.email.trim() ||
-      !form.phone.trim()
-    ) {
-      setError('Vui lòng điền đầy đủ các thông tin bắt buộc.');
+    const clientErrors = validateForm();
+    if (Object.keys(clientErrors).length > 0) {
+      setFieldErrors(clientErrors);
+      setError('Vui lòng kiểm tra lại các thông tin bên dưới.');
       return;
     }
 
     setLoading(true);
     try {
-      await authApi.register(form);
+      await authApi.register({
+        ...form,
+        username: form.username.trim(),
+        fullName: form.fullName.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim().replace(/[\s.-]/g, ''),
+        address: form.address.trim() || undefined,
+      });
       setSuccess('Đăng ký tài khoản thành công. Đang chuyển hướng sang trang đăng nhập...');
       setTimeout(() => navigate('/login'), 900);
     } catch (err) {
+      const apiFieldErrors = {};
+      if (Array.isArray(err?.errors)) {
+        err.errors.forEach((item) => {
+          if (item?.field && item?.message) {
+            apiFieldErrors[item.field] = item.message;
+          }
+        });
+      }
+      if (err?.errorCode === 'USERNAME_ALREADY_USED' && !apiFieldErrors.username) {
+        apiFieldErrors.username = err.message || 'Tên đăng nhập đã tồn tại';
+      }
+      if (err?.errorCode === 'EMAIL_ALREADY_USED' && !apiFieldErrors.email) {
+        apiFieldErrors.email = err.message || 'Email đã được sử dụng';
+      }
+      if (err?.errorCode === 'PHONE_ALREADY_USED' && !apiFieldErrors.phone) {
+        apiFieldErrors.phone = err.message || 'Số điện thoại đã được sử dụng';
+      }
+      setFieldErrors(apiFieldErrors);
+      const messages = Object.values(apiFieldErrors);
       setError(
-        err?.message || 'Đăng ký không thành công. Tên đăng nhập hoặc email/số điện thoại có thể đã tồn tại.'
+        messages.length > 1
+          ? messages.join(' · ')
+          : err?.message || 'Đăng ký không thành công. Tên đăng nhập hoặc email/số điện thoại có thể đã tồn tại.'
       );
     } finally {
       setLoading(false);
@@ -70,7 +142,7 @@ export default function RegisterPage() {
         </div>
 
         {error && (
-          <div className="p-3 text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-xl flex items-start gap-2">
+          <div role="alert" className="p-3 text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-xl flex items-start gap-2">
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
             <span className="leading-relaxed">{error}</span>
           </div>
@@ -83,7 +155,7 @@ export default function RegisterPage() {
           </div>
         )}
 
-        <form onSubmit={handleRegister} className="space-y-4">
+        <form onSubmit={handleRegister} noValidate className="space-y-4">
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1.5">
               Bạn tham gia với vai trò
@@ -123,12 +195,19 @@ export default function RegisterPage() {
                 id="reg-username"
                 name="username"
                 type="text"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-sky-200 bg-white text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100 transition-colors"
+                className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 transition-colors ${
+                  fieldErrors.username
+                    ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+                    : 'border-sky-200 focus:border-[#0B74E5] focus:ring-sky-100'
+                }`}
                 placeholder="vd: nguyenvana"
                 value={form.username}
                 onChange={handleChange}
                 required
               />
+              {fieldErrors.username && (
+                <p className="mt-1 text-xs text-rose-600">{fieldErrors.username}</p>
+              )}
             </div>
 
             <div>
@@ -139,12 +218,19 @@ export default function RegisterPage() {
                 id="reg-password"
                 name="password"
                 type="password"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-sky-200 bg-white text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100 transition-colors font-mono"
+                className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 transition-colors font-mono ${
+                  fieldErrors.password
+                    ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+                    : 'border-sky-200 focus:border-[#0B74E5] focus:ring-sky-100'
+                }`}
                 placeholder="Tối thiểu 6 ký tự"
                 value={form.password}
                 onChange={handleChange}
                 required
               />
+              {fieldErrors.password && (
+                <p className="mt-1 text-xs text-rose-600">{fieldErrors.password}</p>
+              )}
             </div>
           </div>
 
@@ -156,12 +242,19 @@ export default function RegisterPage() {
               id="reg-fullname"
               name="fullName"
               type="text"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-sky-200 bg-white text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100 transition-colors"
+              className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 transition-colors ${
+                fieldErrors.fullName
+                  ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+                  : 'border-sky-200 focus:border-[#0B74E5] focus:ring-sky-100'
+              }`}
               placeholder="Nguyễn Văn A"
               value={form.fullName}
               onChange={handleChange}
               required
             />
+            {fieldErrors.fullName && (
+              <p className="mt-1 text-xs text-rose-600">{fieldErrors.fullName}</p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -173,12 +266,19 @@ export default function RegisterPage() {
                 id="reg-email"
                 name="email"
                 type="email"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-sky-200 bg-white text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100 transition-colors"
+                className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 transition-colors ${
+                  fieldErrors.email
+                    ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+                    : 'border-sky-200 focus:border-[#0B74E5] focus:ring-sky-100'
+                }`}
                 placeholder="a@gmail.com"
                 value={form.email}
                 onChange={handleChange}
                 required
               />
+              {fieldErrors.email && (
+                <p className="mt-1 text-xs text-rose-600">{fieldErrors.email}</p>
+              )}
             </div>
 
             <div>
@@ -189,12 +289,19 @@ export default function RegisterPage() {
                 id="reg-phone"
                 name="phone"
                 type="text"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-sky-200 bg-white text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#0B74E5] focus:ring-2 focus:ring-sky-100 transition-colors font-mono tabular-nums"
+                className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 transition-colors font-mono tabular-nums ${
+                  fieldErrors.phone
+                    ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+                    : 'border-sky-200 focus:border-[#0B74E5] focus:ring-sky-100'
+                }`}
                 placeholder="0901234567"
                 value={form.phone}
                 onChange={handleChange}
                 required
               />
+              {fieldErrors.phone && (
+                <p className="mt-1 text-xs text-rose-600">{fieldErrors.phone}</p>
+              )}
             </div>
           </div>
 

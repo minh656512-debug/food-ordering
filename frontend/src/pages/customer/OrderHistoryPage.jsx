@@ -277,10 +277,12 @@ export default function OrderHistoryPage() {
                     <Store className="w-3.5 h-3.5 text-[#0284C7]" />
                     <strong className="text-slate-800 font-medium">{order.shop?.name || 'Quán ăn'}</strong>
                   </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                    <span>{order.deliveryAddress}</span>
-                  </span>
+                  {order.deliveryAddress && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{order.deliveryAddress}</span>
+                    </span>
+                  )}
                   {order.createdAt && (
                     <span className="inline-flex items-center gap-1.5 tabular-nums">
                       <Calendar className="w-3.5 h-3.5 text-slate-400" />

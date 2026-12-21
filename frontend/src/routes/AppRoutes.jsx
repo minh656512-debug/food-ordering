@@ -22,6 +22,7 @@ import OrderHistoryPage from '../pages/customer/OrderHistoryPage';
 import ProfilePage from '../pages/customer/ProfilePage';
 import MyReviewsPage from '../pages/customer/MyReviewsPage';
 import PaymentResultPage from '../pages/customer/PaymentResultPage';
+import NotFoundPage from '../pages/NotFoundPage';
 
 import ShopRegisterPage from '../pages/seller/ShopRegisterPage';
 import ShopInfoPage from '../pages/seller/ShopInfoPage';
@@ -63,6 +64,7 @@ export default function AppRoutes() {
         <Route path="/my-reviews" element={<ProtectedRoute allowedRoles={['CUSTOMER']}><MyReviewsPage /></ProtectedRoute>} />
         <Route path="/payment-result" element={<PaymentResultPage />} />
         <Route path="/profile" element={<ProtectedRoute allowedRoles={['CUSTOMER', 'SELLER', 'ADMIN']}><ProfilePage /></ProtectedRoute>} />
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
 
       <Route path="/seller" element={<ProtectedRoute allowedRoles={['SELLER']}><SellerLayout /></ProtectedRoute>}>

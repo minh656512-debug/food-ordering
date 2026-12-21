@@ -1,10 +1,25 @@
 import * as categoryService from './category.service.js';
+import { ROLES } from '../../common/constants/roles.js';
 import { ok } from '../../common/utils/apiResponse.js';
 import asyncHandler from '../../common/utils/asyncHandler.js';
+import { verifyToken } from '../../common/utils/jwt.js';
+
+const canIncludeHiddenCategories = (req) => {
+  const header = String(req.headers.authorization || '');
+  const [scheme, token] = header.split(' ');
+  if (scheme !== 'Bearer' || !token) return false;
+  try {
+    const payload = verifyToken(token.trim());
+    return payload?.role === ROLES.ADMIN || payload?.role === ROLES.SELLER;
+  } catch {
+    return false;
+  }
+};
 
 export const getAll = asyncHandler(async (req, res) => {
   const flat = req.query.flat === 'true' || req.query.flat === '1';
-  const includeHidden = req.query.includeHidden === 'true' || req.query.includeHidden === '1';
+  const wantsHidden = req.query.includeHidden === 'true' || req.query.includeHidden === '1';
+  const includeHidden = wantsHidden && canIncludeHiddenCategories(req);
   const categories = await categoryService.getAllCategories({ flat, includeHidden });
   res.status(200).json(ok(categories));
 });

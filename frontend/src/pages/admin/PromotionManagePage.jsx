@@ -167,7 +167,7 @@ export default function PromotionManagePage() {
             groupBy: reconcileGroupBy,
           })
           .catch(() => null),
-        menuApi.getShops({ limit: 100 }).catch(() => null),
+        menuApi.getShops({ limit: 50 }).catch(() => null),
         menuApi.getCategories().catch(() => null),
       ]);
 

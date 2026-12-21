@@ -57,7 +57,7 @@ export default function AdminReviewManagePage() {
           to: to || undefined,
         }),
         reviewApi.adminGetReports({}),
-        menuApi.getShops({ page: 1, limit: 100 }).catch(() => null),
+        menuApi.getShops({ page: 1, limit: 50 }).catch(() => null),
       ]);
       setStats(statRes?.data || null);
       setReviews(revRes?.data?.items || []);

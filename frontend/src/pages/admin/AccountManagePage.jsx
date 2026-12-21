@@ -18,6 +18,7 @@ import {
   Users,
 } from 'lucide-react';
 import { adminApi } from '../../api/adminApi';
+import { resolveAssetUrl } from '../../utils/apiUrl';
 import { useAuth } from '../../hooks/useAuth';
 import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
@@ -123,7 +124,8 @@ export default function AccountManagePage() {
         matchesQuery(acc.fullName, query) ||
         matchesQuery(acc.username, query) ||
         matchesQuery(acc.email, query) ||
-        matchesQuery(acc.phone, query)
+        matchesQuery(acc.phone, query) ||
+        matchesQuery(acc.shopName, query)
       );
     });
   }, [accounts, roleFilter, statusFilter, query]);
@@ -272,23 +274,22 @@ export default function AccountManagePage() {
       {/* Bảng danh sách tài khoản */}
       <div className="overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[920px] text-sm">
+          <table className="w-full min-w-[640px] text-sm">
             <thead className="bg-[#F8FBFF] text-left text-xs font-semibold text-slate-500">
               <tr>
-                <th className="px-4 py-3.5">Avatar / Tên</th>
-                <th className="px-4 py-3.5">Email</th>
-                <th className="px-4 py-3.5">SĐT</th>
-                <th className="px-4 py-3.5">Vai trò</th>
-                <th className="px-4 py-3.5">Điểm tích lũy / Trạng thái</th>
-                <th className="px-4 py-3.5 text-right">Thao tác</th>
+                <th className="px-3 py-3">Tài khoản</th>
+                <th className="px-3 py-3">Liên hệ</th>
+                <th className="px-3 py-3">Vai trò</th>
+                <th className="px-3 py-3">Điểm / Trạng thái</th>
+                <th className="px-3 py-3 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading &&
                 Array.from({ length: 5 }).map((_, i) => (
                   <tr key={i}>
-                    {Array.from({ length: 6 }).map((__, j) => (
-                      <td key={j} className="px-4 py-4">
+                    {Array.from({ length: 5 }).map((__, j) => (
+                      <td key={j} className="px-3 py-3.5">
                         <div className="h-4 animate-pulse rounded bg-slate-100" />
                       </td>
                     ))}
@@ -302,19 +303,28 @@ export default function AccountManagePage() {
                   const isSelf = currentUser?.accountId === acc.id || currentUser?.username === acc.username;
                   const canLock = acc.status === 'ACTIVE' && !isSelf;
                   const canUnlock = acc.status === 'LOCKED';
+                  const avatarSrc = resolveAssetUrl(acc.avatar || '');
 
                   return (
                     <tr key={acc.id} className="hover:bg-sky-50/50 transition-colors">
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-3">
-                          <span
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${roleMeta.avatar}`}
-                          >
-                            {getInitials(acc.fullName, acc.username)}
-                          </span>
-                          <div>
-                            <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                              <span>{acc.fullName || acc.username}</span>
+                      <td className="px-3 py-3">
+                        <div className="flex items-center gap-2.5">
+                          {avatarSrc ? (
+                            <img
+                              src={avatarSrc}
+                              alt={acc.fullName || acc.username}
+                              className="h-9 w-9 shrink-0 rounded-full object-cover border border-sky-200"
+                            />
+                          ) : (
+                            <span
+                              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${roleMeta.avatar}`}
+                            >
+                              {getInitials(acc.fullName, acc.username)}
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                              <span className="truncate max-w-[160px]">{acc.fullName || acc.username}</span>
                               {isSelf && (
                                 <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-[#0B74E5]">
                                   Bạn
@@ -322,30 +332,38 @@ export default function AccountManagePage() {
                               )}
                             </div>
                             <div className="text-xs text-slate-400">@{acc.username}</div>
+                            {acc.role === 'SELLER' && acc.shopName && (
+                              <div className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-[#0B74E5] truncate max-w-[190px]">
+                                <Store className="h-3 w-3 shrink-0" />
+                                <span className="truncate">{acc.shopName}</span>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 text-slate-600">{acc.email || '—'}</td>
-                      <td className="px-4 py-3.5 text-slate-700 tabular-nums">{acc.phone || '—'}</td>
-                      <td className="px-4 py-3.5">
+                      <td className="px-3 py-3 text-xs">
+                        <div className="text-slate-700 truncate max-w-[180px]">{acc.email || '—'}</div>
+                        <div className="text-slate-500 tabular-nums mt-0.5">{acc.phone || '—'}</div>
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap">
                         <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${roleMeta.cls}`}>
                           {roleMeta.label}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5">
+                      <td className="px-3 py-3">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {acc.role === 'CUSTOMER' && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-[#0B74E5] tabular-nums">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-[#0B74E5] tabular-nums whitespace-nowrap">
                               <Award className="h-3 w-3" />
                               {acc.loyaltyPoints ?? 0} điểm
                             </span>
                           )}
-                          <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusMeta.cls}`}>
+                          <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${statusMeta.cls}`}>
                             {statusMeta.label}
                           </span>
                         </div>
                       </td>
-                      <td className="px-4 py-3.5">
+                      <td className="px-3 py-3 whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"

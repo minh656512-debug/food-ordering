@@ -251,6 +251,7 @@ export const toOrderSummary = (order) => {
         storeNetRevenue: toNumber(order.storeNetRevenue) ?? toNumber(order.totalAmount),
         totalAmount: toNumber(order.totalAmount),
         receiverName: order.receiverName,
+        deliveryAddress: order.deliveryAddr ?? null,
         createdAt: toIso(order.createdAt),
         shop: order.shop ? { id: order.shop.id, name: order.shop.name } : null,
         itemCount: (order.items ?? []).reduce((sum, item) => sum + item.quantity, 0),

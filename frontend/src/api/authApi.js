@@ -1,14 +1,16 @@
 import axiosClient, { USE_MOCK } from './axiosClient';
 import { initialMockDb } from '../mocks/mockDatabase';
 
-// Mật khẩu của mọi tài khoản mẫu (khớp database/02_seed.sql)
-export const MOCK_PASSWORD = 'Password@123';
+// Mật khẩu của mọi tài khoản mẫu (khớp database/02_seed.sql và nút chọn nhanh trên LoginPage)
+export const MOCK_PASSWORD = '123456';
 
 export const authApi = {
   async login(payload) {
     if (USE_MOCK) {
       const acc = initialMockDb.accounts.find((a) => a.username === payload.username);
-      if (!acc || payload.password !== MOCK_PASSWORD) {
+      const isValidMockPwd =
+        payload.password === MOCK_PASSWORD || payload.password === 'Password@123';
+      if (!acc || !isValidMockPwd) {
         throw { errorCode: 'INVALID_CREDENTIALS', message: 'Sai tên đăng nhập hoặc mật khẩu' };
       }
       if (acc.status === 'LOCKED') throw { errorCode: 'ACCOUNT_LOCKED', message: 'Tài khoản đã bị khóa' };
