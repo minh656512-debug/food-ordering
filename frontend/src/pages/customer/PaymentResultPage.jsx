@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, XCircle } from 'lucide-react';
 import { orderApi } from '../../api/orderApi';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { formatMoney } from '../../utils/formatMoney';
 
 export default function PaymentResultPage() {
@@ -16,25 +17,31 @@ export default function PaymentResultPage() {
 
   const isSuccess = rawStatus === 'success' || rawStatus === '0' || rawStatus === 'PAID';
 
-  useEffect(() => {
-    if (!orderId) {
-      setLoading(false);
-      return;
-    }
-
-    const fetchOrderDetail = async () => {
+  const fetchOrderDetail = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!orderId) {
+        if (!silent) setLoading(false);
+        return;
+      }
       try {
         const res = await orderApi.getOrderDetail(orderId);
         setOrder(res.data);
       } catch (err) {
-        console.error('Không thể lấy chi tiết đơn hàng:', err);
+        if (!silent) console.error('Không thể lấy chi tiết đơn hàng:', err);
       } finally {
-        setLoading(false);
+        if (!silent) setLoading(false);
       }
-    };
+    },
+    [orderId]
+  );
 
-    fetchOrderDetail();
-  }, [orderId]);
+  useEffect(() => {
+    fetchOrderDetail({ silent: false });
+  }, [fetchOrderDetail]);
+
+  useRealtimeRefresh(['payments', 'orders'], () => fetchOrderDetail({ silent: true }), {
+    enabled: Boolean(orderId),
+  });
 
   if (loading) {
     return (

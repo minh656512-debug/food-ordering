@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { sellerApi } from '../../api/sellerApi';
 import { orderApi } from '../../api/orderApi';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { formatMoney } from '../../utils/formatMoney';
 import { matchesQuery } from '../../utils/searchUtils';
 import {
@@ -46,9 +47,11 @@ export default function OrderHistoryPage() {
   const [selected, setSelected] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const res = await sellerApi.getOrderHistory({
         from: fromDate || undefined,
@@ -57,15 +60,17 @@ export default function OrderHistoryPage() {
       setOrders(res?.data?.items || []);
       setFromMock(!!res?.fromMock);
     } catch (e) {
-      setError(e?.message || 'Không thể tải lịch sử đơn hàng.');
+      if (!silent) setError(e?.message || 'Không thể tải lịch sử đơn hàng.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [fromDate, toDate]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtimeRefresh(['orders', 'payments', 'refunds'], () => load({ silent: true }));
 
   const counts = useMemo(
     () => Object.fromEntries(HISTORY_FILTERS.map((f) => [f.key, orders.filter(f.test).length])),

@@ -6,6 +6,7 @@ import Loading from '../../components/common/Loading';
 import DishReviewsSection from '../../components/reviews/DishReviewsSection';
 import { useAddToCart, useOrderNow } from '../../hooks/useAddToCart';
 import { useFavorites } from '../../hooks/useFavorites';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { formatMoney } from '../../utils/formatMoney';
 
 export default function DishDetailPage() {
@@ -17,19 +18,29 @@ export default function DishDetailPage() {
   const [error, setError] = useState('');
   const [imgError, setImgError] = useState(false);
 
+  const loadDish = React.useCallback(
+    async ({ silent = false } = {}) => {
+      if (!silent) {
+        setDish(null);
+        setError('');
+        setImgError(false);
+      }
+      try {
+        const res = await menuApi.getDishById(id);
+        setDish(res.data);
+        if (!silent) setError('');
+      } catch (err) {
+        if (!silent) setError(err?.message || 'Không tải được món ăn');
+      }
+    },
+    [id]
+  );
+
   useEffect(() => {
-    let cancelled = false;
-    setDish(null);
-    setError('');
-    setImgError(false);
-    menuApi
-      .getDishById(id)
-      .then((res) => !cancelled && setDish(res.data))
-      .catch((err) => !cancelled && setError(err?.message || 'Không tải được món ăn'));
-    return () => {
-      cancelled = true;
-    };
-  }, [id]);
+    loadDish({ silent: false });
+  }, [loadDish]);
+
+  useRealtimeRefresh(['dishes', 'shops', 'restaurants'], () => loadDish({ silent: true }));
 
   if (error) {
     return (

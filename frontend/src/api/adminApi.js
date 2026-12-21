@@ -1,5 +1,6 @@
 import axios from 'axios';
 import axiosClient, { USE_MOCK } from './axiosClient.js';
+import { resolveApiBaseUrl } from '../utils/apiUrl.js';
 import { initialMockDb } from '../mocks/mockDatabase.js';
 import {
   getMockAdminStore,
@@ -1018,7 +1019,7 @@ export const adminApi = {
   },
 
   async exportSystemStatisticsExcel({ startDate, endDate, preset } = {}) {
-    const baseURL = axiosClient.defaults.baseURL || 'http://localhost:5001/api/v1';
+    const baseURL = axiosClient.defaults.baseURL || resolveApiBaseUrl();
     let token = null;
     try {
       token = localStorage.getItem('accessToken');

@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import cors from "cors";
@@ -6,7 +7,9 @@ import helmet from "helmet";
 import morgan from "morgan";
 import swaggerUi from "swagger-ui-express";
 import { errorHandler, notFoundHandler } from "./common/middlewares/errorHandler.js";
+import { realtimeBroadcastMiddleware } from "./common/realtime/realtimeMiddleware.js";
 import { corsOptions } from "./config/cors.js";
+import { env } from "./config/env.js";
 import { swaggerSpec } from "./config/swagger.js";
 import routes from "./routes.js";
 import restaurantRoutes from "./modules/menu/restaurant.routes.js";
@@ -29,8 +32,15 @@ const app = express();
 // Tài liệu API tại /api-docs. Đặt trước helmet vì CSP mặc định của helmet làm hỏng giao diện Swagger.
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
-// Bảo mật HTTP headers (cho phép frontend khác cổng hiển thị ảnh tải từ backend)
-app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
+// Bảo mật HTTP headers tương thích mạng LAN HTTP (không chặn Tailwind CDN, ảnh QR ngoài, Google Fonts, hay HTTP IP LAN)
+app.use(
+    helmet({
+        contentSecurityPolicy: false,
+        crossOriginResourcePolicy: { policy: "cross-origin" },
+        crossOriginOpenerPolicy: false,
+        strictTransportSecurity: false
+    })
+);
 
 // Cấu hình CORS
 app.use(cors(corsOptions));
@@ -38,6 +48,9 @@ app.use(cors(corsOptions));
 // Middleware xử lý dữ liệu
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Tự động phát sự kiện SSE khi bất kỳ API nào cập nhật dữ liệu thành công
+app.use(realtimeBroadcastMiddleware);
 
 // Ghi log request
 app.use(morgan("dev"));
@@ -98,8 +111,42 @@ app.use("/api/seller/promotions", auth, authorize(ROLES.SELLER), sellerPromotion
 app.use("/api/seller/revenue", sellerRevenueRoutes);
 app.use("/api/admin/statistics", adminStatisticRoutes);
 
+export const FRONTEND_DIST_DIR = path.resolve(__dirname, "../../frontend/dist");
+
+/**
+ * Phục vụ bản build frontend (SPA) trực tiếp từ Express (chế độ LAN 1 cổng).
+ * Dùng middleware thay vì app.get("*") để tương thích Express 5 (path-to-regexp v8).
+ */
+export const attachFrontendSpa = (targetApp, distDir = FRONTEND_DIST_DIR) => {
+    const indexFile = path.join(distDir, "index.html");
+    if (!fs.existsSync(indexFile)) {
+        return false;
+    }
+
+    targetApp.use(express.static(distDir));
+    targetApp.use((req, res, next) => {
+        if (req.method !== "GET") return next();
+        if (
+            req.path.startsWith("/api") ||
+            req.path.startsWith("/uploads") ||
+            req.path.startsWith("/database")
+        ) {
+            return next();
+        }
+        if (path.extname(req.path)) return next();
+        return res.sendFile(indexFile);
+    });
+
+    return true;
+};
+
 // Toàn bộ API nằm dưới /api/v1
 app.use("/api/v1", routes);
+
+// Khi bật SERVE_FRONTEND=true hoặc cờ --serve-frontend, phục vụ giao diện đã build ngay trên cổng backend
+if (env.serveFrontend) {
+    attachFrontendSpa(app, FRONTEND_DIST_DIR);
+}
 
 // Hai middleware này phải đứng cuối cùng: 404 cho route lạ, rồi xử lý mọi lỗi
 app.use(notFoundHandler);

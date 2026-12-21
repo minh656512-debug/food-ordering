@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { promotionApi } from '../../api/promotionApi';
 import { sellerApi } from '../../api/sellerApi';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { formatMoney } from '../../utils/formatMoney';
 import { matchesQuery } from '../../utils/searchUtils';
@@ -117,9 +118,11 @@ export default function SellerPromotionManagePage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const [promoRes, statRes, menuRes] = await Promise.all([
         promotionApi.sellerGetPromotions(),
@@ -139,15 +142,19 @@ export default function SellerPromotionManagePage() {
       setDishes(menuRes?.data?.dishes || []);
       setFromMock(!!promoRes?.fromMock);
     } catch (err) {
-      setError(err?.message || 'Không thể tải danh sách voucher cửa hàng.');
+      if (!silent) setError(err?.message || 'Không thể tải danh sách voucher cửa hàng.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [reconcileFrom, reconcileTo, reconcileGroupBy]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtimeRefresh(['promotions', 'vouchers', 'orders', 'dishes'], () =>
+    load({ silent: true })
+  );
 
   const kpiSummary = useMemo(() => {
     const now = new Date();

@@ -3,6 +3,7 @@ import { ROLES } from "./common/constants/roles.js";
 import auth from "./common/middlewares/auth.js";
 import authorize from "./common/middlewares/authorize.js";
 import { ok } from "./common/utils/apiResponse.js";
+import realtimeRoutes from "./common/realtime/realtime.routes.js";
 import accountRoutes from "./modules/account/account.routes.js";
 import authRoutes from "./modules/account/auth.routes.js";
 import customerRoutes from "./modules/account/customer.routes.js";
@@ -50,6 +51,7 @@ import shopStatisticRoutes, {
 const router = Router();
 
 router.get("/health", (req, res) => res.json(ok(null, "Food Ordering API is running")));
+router.use("/realtime", realtimeRoutes);
 
 // ---------------------------------------------------------------------
 // Phân quyền theo nhóm đường dẫn

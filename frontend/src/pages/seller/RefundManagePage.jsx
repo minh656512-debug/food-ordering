@@ -23,6 +23,7 @@ import {
   AdminModal,
   AdminPageHeader,
 } from '../../components/admin/AdminUi';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { formatMoney } from '../../utils/formatMoney';
 import {
@@ -76,9 +77,11 @@ export default function SellerRefundManagePage() {
   const [acting, setActing] = useState(false);
   const [modalError, setModalError] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const [refRes, notiRes] = await Promise.all([
         refundApi.getSellerRefunds({
@@ -93,9 +96,9 @@ export default function SellerRefundManagePage() {
       setStatusCounts(refRes?.data?.statusCounts || {});
       setNotifications(notiRes?.data?.items || []);
     } catch (e) {
-      setError(e?.message || 'Không thể tải danh sách yêu cầu hoàn tiền.');
+      if (!silent) setError(e?.message || 'Không thể tải danh sách yêu cầu hoàn tiền.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [statusFilter, search]);
 
@@ -103,6 +106,8 @@ export default function SellerRefundManagePage() {
     const t = setTimeout(load, 150);
     return () => clearTimeout(t);
   }, [load]);
+
+  useRealtimeRefresh(['refunds', 'orders', 'payments'], () => load({ silent: true }));
 
   const openDetail = (rf) => {
     setSelected(rf);

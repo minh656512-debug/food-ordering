@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { orderApi } from '../../api/orderApi';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { formatMoney } from '../../utils/formatMoney';
 import {
@@ -74,23 +75,27 @@ export default function OrderManagePage() {
   const [rejecting, setRejecting] = useState(null);
   const [reason, setReason] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const res = await orderApi.getSellerOrders({ page: 1, limit: 50 });
       setOrders(res?.data?.items || []);
       setFromMock(!!res?.fromMock);
     } catch (e) {
-      setError(e?.message || 'Không thể tải danh sách đơn hàng');
+      if (!silent) setError(e?.message || 'Không thể tải danh sách đơn hàng');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtimeRefresh(['orders', 'payments', 'refunds'], () => load({ silent: true }));
 
   const counts = useMemo(() => {
     const c = {};

@@ -1,9 +1,24 @@
+import { isLoopbackHost } from "../../common/utils/network.js";
 import { fail, ok } from "../../common/utils/apiResponse.js";
 import asyncHandler from "../../common/utils/asyncHandler.js";
 import { ROLES } from "../../common/constants/roles.js";
 import { getCurrentCustomerId, getCurrentSellerId } from "../../common/utils/currentUser.js";
 import { parseId } from "./order.schema.js";
 import * as paymentService from "./payment.service.js";
+
+const resolveClientReturnUrl = (rawUrl, req) => {
+    if (!rawUrl) return null;
+    try {
+        const parsed = new URL(rawUrl);
+        const reqHost = req?.hostname;
+        if (reqHost && isLoopbackHost(parsed.hostname) && !isLoopbackHost(reqHost)) {
+            parsed.hostname = reqHost;
+        }
+        return parsed.toString();
+    } catch {
+        return rawUrl;
+    }
+};
 
 export const create = asyncHandler(async (req, res) => {
     const customerId = await getCurrentCustomerId(req);
@@ -37,7 +52,7 @@ export const vnpayReturn = asyncHandler(async (req, res) => {
     }
 
     const paid = result.paymentStatus === "PAID";
-    const clientUrl = process.env.VNP_CLIENT_RETURN_URL;
+    const clientUrl = resolveClientReturnUrl(process.env.VNP_CLIENT_RETURN_URL, req);
     if (clientUrl) {
         const target = new URL(clientUrl);
         target.searchParams.set("orderId", String(result.orderId));
@@ -77,7 +92,7 @@ export const momoReturn = asyncHandler(async (req, res) => {
               ? "failed"
               : "pending";
 
-    const clientUrl = process.env.MOMO_CLIENT_RETURN_URL;
+    const clientUrl = resolveClientReturnUrl(process.env.MOMO_CLIENT_RETURN_URL, req);
     if (clientUrl) {
         const target = new URL(clientUrl);
         target.searchParams.set("orderId", String(result.orderId));

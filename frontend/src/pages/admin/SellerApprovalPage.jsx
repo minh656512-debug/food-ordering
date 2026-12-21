@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { adminApi } from '../../api/adminApi';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { formatDateTime } from '../../utils/orderMeta';
 import { matchesQuery } from '../../utils/searchUtils';
@@ -62,23 +63,27 @@ export default function SellerApprovalPage() {
   const [rejectTarget, setRejectTarget] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const res = await adminApi.getSellerApplications();
       setApplications(res?.data?.items || []);
       setFromMock(!!res?.fromMock);
     } catch (e) {
-      setError(e?.message || 'Không thể tải danh sách hồ sơ đăng ký mở quán.');
+      if (!silent) setError(e?.message || 'Không thể tải danh sách hồ sơ đăng ký mở quán.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtimeRefresh(['sellers', 'shops', 'accounts'], () => load({ silent: true }));
 
   const counts = useMemo(
     () =>

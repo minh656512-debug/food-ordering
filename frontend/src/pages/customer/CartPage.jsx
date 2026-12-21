@@ -21,6 +21,7 @@ import {
   setSelectedVouchers,
 } from '../../api/promotionApi';
 import { formatMoney } from '../../utils/formatMoney';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 
 const syncHeaderCart = (items, pulse = false) => {
   const totalQty = (items || []).reduce((sum, it) => sum + (Number(it.quantity) || 1), 0);
@@ -88,6 +89,8 @@ export default function CartPage() {
       if (!silent) setLoading(false);
     }
   }, []);
+
+  useRealtimeRefresh(['cart', 'orders', 'dishes'], () => fetchCart({ silent: true }));
 
   useEffect(() => {
     fetchCart();

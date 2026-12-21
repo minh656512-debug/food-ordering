@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { menuApi } from '../api/menuApi';
+import { useRealtimeRefresh } from './useRealtimeRefresh';
 
 // Bộ nhớ đệm dùng chung: chỉ tải danh sách món 1 lần cho mọi thanh tìm kiếm trong phiên làm việc
 let cachedDishes = null;
@@ -72,6 +73,20 @@ export function useDishIndex(fallbackDishes) {
       alive = false;
     };
   }, []);
+
+  // Làm mới bộ nhớ đệm gợi ý món ăn khi có cập nhật thực đơn / cửa hàng realtime
+  useRealtimeRefresh(['dishes', 'shops', 'restaurants'], () => {
+    cachedDishes = null;
+    pendingRequest = loadAllDishes()
+      .then((rows) => {
+        cachedDishes = rows;
+        setDishes(rows);
+        return rows;
+      })
+      .catch(() => {
+        pendingRequest = null;
+      });
+  });
 
   // Khi chưa tải xong từ API, dùng danh sách món mà trang đã có
   const hasIndex = dishes && dishes.length > 0;

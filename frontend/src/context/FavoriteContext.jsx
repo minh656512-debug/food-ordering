@@ -16,6 +16,7 @@ import {
   writeLocalFavoriteIds,
 } from '../api/favoriteApi';
 import { useToast } from '../hooks/useToast';
+import { useRealtimeRefresh } from '../hooks/useRealtimeRefresh';
 import { ROLES } from '../utils/constants';
 
 export const FavoriteContext = createContext(null);
@@ -98,6 +99,24 @@ export function FavoriteProvider({ user, children }) {
     window.addEventListener('storage', handleStorage);
     return () => window.removeEventListener('storage', handleStorage);
   }, [isCustomer, scopeKey]);
+
+  // Đồng bộ danh sách yêu thích từ các thiết bị khác qua SSE
+  useRealtimeRefresh(
+    ['favorites'],
+    async () => {
+      const activeUser = userRef.current;
+      const activeScope = scopeKeyRef.current;
+      if (!activeUser || activeUser.role !== ROLES.CUSTOMER || !activeScope) return;
+      const startSeq = mutationSeqRef.current;
+      const res = await favoriteApi.getMyFavorites(activeUser);
+      if (scopeKeyRef.current !== activeScope || mutationSeqRef.current !== startSeq) return;
+      const serverIds = normalizeDishIds(res?.data?.dishIds);
+      favoriteIdsRef.current = serverIds;
+      setFavoriteDishIds(serverIds);
+      writeLocalFavoriteIds(activeUser, serverIds);
+    },
+    { enabled: Boolean(isCustomer && scopeKey) }
+  );
 
   const favoriteSet = useMemo(() => new Set(favoriteDishIds), [favoriteDishIds]);
 

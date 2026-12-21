@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { adminApi, resolveAdminDateRange } from '../../api/adminApi';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { formatMoney } from '../../utils/formatMoney';
 import { ORDER_STATUS_META, PAYMENT_STATUS_META, formatDateTime } from '../../utils/orderMeta';
@@ -66,9 +67,11 @@ export default function StatisticPage() {
   const [txStatus, setTxStatus] = useState('');
   const [txPage, setTxPage] = useState(1);
   const [txLoading, setTxLoading] = useState(false);
+  const [realtimeTick, setRealtimeTick] = useState(0);
+  const lastRealtimeTickRef = useRef(0);
 
-  const loadMainStats = useCallback(async () => {
-    setLoading(true);
+  const loadMainStats = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setError('');
     try {
       const res = await adminApi.getSystemStatistics({
@@ -103,9 +106,11 @@ export default function StatisticPage() {
         );
       }
     } catch (e) {
-      setError(e?.message || 'Không thể tải dữ liệu thống kê hệ thống.');
+      if (!silent) {
+        setError(e?.message || 'Không thể tải dữ liệu thống kê hệ thống.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [groupBy, activeRange.startDate, activeRange.endDate, preset]);
 
@@ -113,11 +118,24 @@ export default function StatisticPage() {
     loadMainStats();
   }, [loadMainStats]);
 
+  useRealtimeRefresh(
+    ['orders', 'payments', 'refunds', 'shops', 'sellers', 'accounts', 'statistics'],
+    () => {
+      loadMainStats({ silent: true });
+      setRealtimeTick((t) => {
+        const next = t + 1;
+        lastRealtimeTickRef.current = next;
+        return next;
+      });
+    }
+  );
+
   // Tải riêng bảng Thống kê hoa hồng các cửa hàng
   useEffect(() => {
     let active = true;
+    const isRealtime = realtimeTick > 0 && lastRealtimeTickRef.current === realtimeTick;
     const timer = setTimeout(async () => {
-      setStoreCommLoading(true);
+      if (!isRealtime) setStoreCommLoading(true);
       try {
         const res = await adminApi.getAdminStoreCommissions({
           startDate: activeRange.startDate,
@@ -144,13 +162,14 @@ export default function StatisticPage() {
       active = false;
       clearTimeout(timer);
     };
-  }, [activeRange.startDate, activeRange.endDate, storeCommSearch, storeCommSort, storeCommPage]);
+  }, [activeRange.startDate, activeRange.endDate, storeCommSearch, storeCommSort, storeCommPage, realtimeTick]);
 
   // Tải riêng bảng Chi tiết hoa hồng từng đơn hàng
   useEffect(() => {
     let active = true;
+    const isRealtime = realtimeTick > 0 && lastRealtimeTickRef.current === realtimeTick;
     const timer = setTimeout(async () => {
-      setOrderCommLoading(true);
+      if (!isRealtime) setOrderCommLoading(true);
       try {
         const res = await adminApi.getAdminOrderCommissions({
           startDate: activeRange.startDate,
@@ -187,13 +206,15 @@ export default function StatisticPage() {
     orderCommStatus,
     onlyEligibleOrders,
     orderCommPage,
+    realtimeTick,
   ]);
 
   // Tải riêng Top cửa hàng khi tìm kiếm / đổi sắp xếp
   useEffect(() => {
     let active = true;
+    const isRealtime = realtimeTick > 0 && lastRealtimeTickRef.current === realtimeTick;
     const timer = setTimeout(async () => {
-      setStoresLoading(true);
+      if (!isRealtime) setStoresLoading(true);
       try {
         const res = await adminApi.getAdminTopStores({
           startDate: activeRange.startDate,
@@ -213,13 +234,14 @@ export default function StatisticPage() {
       active = false;
       clearTimeout(timer);
     };
-  }, [activeRange.startDate, activeRange.endDate, storeSearch, storeSort]);
+  }, [activeRange.startDate, activeRange.endDate, storeSearch, storeSort, realtimeTick]);
 
   // Tải riêng Đơn hàng gần đây khi tìm kiếm / lọc trạng thái / chuyển trang
   useEffect(() => {
     let active = true;
+    const isRealtime = realtimeTick > 0 && lastRealtimeTickRef.current === realtimeTick;
     const timer = setTimeout(async () => {
-      setOrdersLoading(true);
+      if (!isRealtime) setOrdersLoading(true);
       try {
         const res = await adminApi.getAdminRecentOrders({
           startDate: activeRange.startDate,
@@ -245,13 +267,14 @@ export default function StatisticPage() {
       active = false;
       clearTimeout(timer);
     };
-  }, [activeRange.startDate, activeRange.endDate, orderSearch, orderStatus, orderPage]);
+  }, [activeRange.startDate, activeRange.endDate, orderSearch, orderStatus, orderPage, realtimeTick]);
 
   // Tải riêng Giao dịch thanh toán khi lọc trạng thái / chuyển trang
   useEffect(() => {
     let active = true;
+    const isRealtime = realtimeTick > 0 && lastRealtimeTickRef.current === realtimeTick;
     const fetchTx = async () => {
-      setTxLoading(true);
+      if (!isRealtime) setTxLoading(true);
       try {
         const res = await adminApi.getAdminPayments({
           startDate: activeRange.startDate,
@@ -276,7 +299,7 @@ export default function StatisticPage() {
     return () => {
       active = false;
     };
-  }, [activeRange.startDate, activeRange.endDate, txStatus, txPage]);
+  }, [activeRange.startDate, activeRange.endDate, txStatus, txPage, realtimeTick]);
 
   const handleSelectPreset = (nextPreset) => {
     setPreset(nextPreset);

@@ -12,6 +12,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { orderApi } from '../../api/orderApi';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { formatMoney } from '../../utils/formatMoney';
 import { matchesQuery } from '../../utils/searchUtils';
@@ -165,10 +166,12 @@ export default function TransactionMonitorPage() {
   const [approving, setApproving] = useState(false);
   const [modalError, setModalError] = useState('');
 
-  const load = useCallback(async (pg = 1) => {
-    if (pg === 1) setLoading(true);
-    else setLoadingMore(true);
-    setError('');
+  const load = useCallback(async (pg = 1, { silent = false } = {}) => {
+    if (!silent) {
+      if (pg === 1) setLoading(true);
+      else setLoadingMore(true);
+      setError('');
+    }
     try {
       const fn = orderApi.getAdminTransactions || orderApi.getAdminOrders;
       const res = await fn.call(orderApi, { page: pg, limit: 50 });
@@ -178,16 +181,20 @@ export default function TransactionMonitorPage() {
       setFromMock(!!res?.fromMock);
       setPage(pg);
     } catch (e) {
-      setError(e?.message || 'Không thể tải dữ liệu giao dịch');
+      if (!silent) setError(e?.message || 'Không thể tải dữ liệu giao dịch');
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      if (!silent) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     load(1);
   }, [load]);
+
+  useRealtimeRefresh(['orders', 'payments', 'refunds'], () => load(1, { silent: true }));
 
   useEffect(() => {
     if (!initialOrderId || autoOpenedRef.current || loading || orders.length === 0) return;

@@ -13,6 +13,7 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { sellerApi } from '../../api/sellerApi';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { formatMoney } from '../../utils/formatMoney';
 import { matchesQuery } from '../../utils/searchUtils';
@@ -72,9 +73,11 @@ export default function MenuManagePage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const res = await sellerApi.getMyMenu();
       setShop(res?.data?.shop || null);
@@ -82,15 +85,17 @@ export default function MenuManagePage() {
       setDishes(res?.data?.dishes || []);
       setFromMock(!!res?.fromMock);
     } catch (e) {
-      setError(e?.message || 'Không thể tải thực đơn cửa hàng.');
+      if (!silent) setError(e?.message || 'Không thể tải thực đơn cửa hàng.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtimeRefresh(['dishes', 'categories', 'shops', 'sellers'], () => load({ silent: true }));
 
   const availableCount = useMemo(
     () => dishes.filter((d) => d.status === 'AVAILABLE').length,

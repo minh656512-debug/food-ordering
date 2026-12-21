@@ -5,9 +5,11 @@ import { Search, Sparkles, Ticket, X } from 'lucide-react';
 import { promotionApi, setSelectedVoucherCode } from '../../api/promotionApi';
 import { menuApi } from '../../api/menuApi';
 import { useAuth } from '../../hooks/useAuth';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { ROLES } from '../../utils/constants';
 import { matchesQuery } from '../../utils/searchUtils';
+import { copyTextToClipboard } from '../../utils/clipboard';
 import PromotionBanner from '../../components/promotions/PromotionBanner';
 import PromotionCategoryBar from '../../components/promotions/PromotionCategoryBar';
 import VoucherCard from '../../components/promotions/VoucherCard';
@@ -121,6 +123,11 @@ export default function PromotionsPage() {
     loadMyVouchers();
   }, [loadMyVouchers]);
 
+  useRealtimeRefresh(['promotions', 'vouchers'], () => {
+    loadPromotions(true);
+    loadMyVouchers();
+  });
+
   const filteredVouchers = useMemo(() => {
     const base = promotionsData.items || [];
     return base.filter((item) => {
@@ -145,11 +152,7 @@ export default function PromotionsPage() {
   };
 
   const handleCopy = async (code) => {
-    try {
-      await navigator.clipboard?.writeText(code);
-    } catch {
-      // Bỏ qua nếu môi trường chặn clipboard
-    }
+    await copyTextToClipboard(code);
     setCopiedCode(code);
     toast?.success?.(`Đã sao chép mã ${code}`);
     setTimeout(() => setCopiedCode((prev) => (prev === code ? '' : prev)), 2000);

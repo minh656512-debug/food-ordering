@@ -29,6 +29,7 @@ import { mergeShopWithMedia, subscribeShopUpdates } from '../../utils/shopMediaS
 import { triggerChibiFlyToCart } from '../../utils/chibiCartAnimation';
 import { useAuth } from '../../hooks/useAuth';
 import { useFavorites } from '../../hooks/useFavorites';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import GlassDishShowcaseCard from '../../components/common/GlassDishShowcaseCard';
 import ShopCard from '../../components/common/ShopCard';
 import SmartSearchBar from '../../components/common/SmartSearchBar';
@@ -147,6 +148,12 @@ export default function HomePage() {
     fetchData(false);
     return subscribeShopUpdates(() => fetchData(true));
   }, [fetchData]);
+
+  useRealtimeRefresh(
+    ['dishes', 'categories', 'shops', 'restaurants', 'promotions', 'reviews'],
+    () => fetchData(true)
+  );
+  useRealtimeRefresh(['cart', 'orders'], () => fetchCart());
 
   useEffect(() => {
     const currentAccountId = user?.accountId ?? null;

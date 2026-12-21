@@ -2,10 +2,13 @@ import React from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { ChefHat, LogOut, Home } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import { useRealtime } from '../../hooks/useRealtimeRefresh';
+import { USE_MOCK } from '../../api/axiosClient';
 import { resetScrollToTop } from '../common/ScrollToTop';
 
 export default function Sidebar({ title, links }) {
   const { user, logout } = useAuth();
+  const { connected } = useRealtime();
   return (
     <aside className="w-full md:w-64 shrink-0 bg-white rounded-2xl border border-sky-100 shadow-[0_8px_24px_rgba(14,165,233,0.08)] p-4 flex flex-col gap-3 h-fit md:sticky md:top-6">
       <div className="pb-3 border-b border-sky-100 space-y-2">
@@ -22,6 +25,27 @@ export default function Sidebar({ title, links }) {
           {user && (
             <div className="text-xs text-slate-500 mt-0.5 truncate">
               {user.fullName || user.username}
+            </div>
+          )}
+          {!USE_MOCK && (
+            <div
+              className={`mt-2 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                connected
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-amber-50 text-amber-700 border-amber-200'
+              }`}
+              title={
+                connected
+                  ? 'Đang tự động cập nhật trực tiếp'
+                  : 'Đang kết nối lại máy chủ realtime...'
+              }
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  connected ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+              />
+              <span>{connected ? 'Trực tiếp' : 'Đang kết nối...'}</span>
             </div>
           )}
         </div>

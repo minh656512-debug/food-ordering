@@ -3,7 +3,9 @@ import { Edit3, Flag, MessageSquareReply, Search, Star, Trash2 } from 'lucide-re
 import { reviewApi } from '../../api/reviewApi';
 import StarRating from '../../components/reviews/StarRating';
 import ReportReviewModal from '../../components/reviews/ReportReviewModal';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
+import { resolveAssetUrl } from '../../utils/apiUrl';
 
 export default function SellerReviewManagePage() {
   const toast = useToast();
@@ -20,8 +22,8 @@ export default function SellerReviewManagePage() {
   const [editingContent, setEditingContent] = useState('');
   const [reportTarget, setReportTarget] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const res = await reviewApi.getSellerReviews({
         type,
@@ -32,15 +34,17 @@ export default function SellerReviewManagePage() {
       });
       setData(res.data || null);
     } catch (err) {
-      toast.error(err?.message || 'Không tải được đánh giá cửa hàng');
+      if (!silent) toast.error(err?.message || 'Không tải được đánh giá cửa hàng');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [type, rating, keyword, from, to, toast]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtimeRefresh(['reviews'], () => load({ silent: true }));
 
   const handleSendReply = async (review) => {
     const key = `${review.targetType}-${review.id}`;
@@ -218,7 +222,7 @@ export default function SellerReviewManagePage() {
                     {r.images.map((img) => (
                       <img
                         key={img.id || img.imageUrl}
-                        src={img.imageUrl}
+                        src={resolveAssetUrl(img.imageUrl)}
                         alt="Ảnh khách hàng"
                         className="w-16 h-16 rounded-xl object-cover border border-sky-100"
                       />

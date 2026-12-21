@@ -3,6 +3,7 @@ import { CheckCircle2, ImagePlus, Store, Trash2, UtensilsCrossed, X } from 'luci
 import { QUICK_REVIEW_TAGS, reviewApi } from '../../api/reviewApi';
 import { useToast } from '../../hooks/useToast';
 import { formatMoney } from '../../utils/formatMoney';
+import { resolveAssetUrl } from '../../utils/apiUrl';
 import StarRating from './StarRating';
 
 const STORE_CRITERIA = [
@@ -189,7 +190,7 @@ export default function OrderReviewModal({ open, onClose, order, reviewStatus, o
                     <div className="flex items-center gap-3">
                       <div className="w-12 h-12 rounded-xl bg-sky-50 border border-sky-100 overflow-hidden flex items-center justify-center shrink-0">
                         {item.image ? (
-                          <img src={item.image} alt={item.dishName} className="w-full h-full object-cover" />
+                          <img src={resolveAssetUrl(item.image)} alt={item.dishName} className="w-full h-full object-cover" />
                         ) : (
                           <UtensilsCrossed className="w-5 h-5 text-[#0878DF]" />
                         )}
@@ -290,7 +291,7 @@ export default function OrderReviewModal({ open, onClose, order, reviewStatus, o
                         </label>
                         {(form.images || []).map((url, idx) => (
                           <div key={url + idx} className="relative w-12 h-12 rounded-xl overflow-hidden border border-sky-200">
-                            <img src={url} alt="Ảnh đánh giá" className="w-full h-full object-cover" />
+                            <img src={resolveAssetUrl(url)} alt="Ảnh đánh giá" className="w-full h-full object-cover" />
                             <button
                               type="button"
                               aria-label="Xóa ảnh"

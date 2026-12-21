@@ -21,6 +21,7 @@ import RefundRequestModal from '../../components/customer/RefundRequestModal';
 import SepayPaymentModal from '../../components/customer/SepayPaymentModal';
 import OrderReviewModal from '../../components/reviews/OrderReviewModal';
 import { useToast } from '../../hooks/useToast';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { formatMoney } from '../../utils/formatMoney';
 import {
   buildActivePaymentSession,
@@ -81,6 +82,10 @@ export default function OrderDetailPage() {
     }
     fetchOrder();
   }, [id, fetchOrder]);
+
+  useRealtimeRefresh(['orders', 'payments', 'refunds', 'reviews'], () =>
+    fetchOrder({ silent: true })
+  );
 
   useEffect(() => {
     if (location.state?.qrExpiredNotice) {

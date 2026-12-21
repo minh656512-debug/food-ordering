@@ -20,6 +20,7 @@ import { reviewApi } from '../../api/reviewApi';
 import RefundRequestModal from '../../components/customer/RefundRequestModal';
 import OrderReviewModal from '../../components/reviews/OrderReviewModal';
 import { useToast } from '../../hooks/useToast';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { formatMoney } from '../../utils/formatMoney';
 import { REFUND_STATUS_META } from '../../utils/orderMeta';
 import { canPayOrder } from '../../utils/paymentHelper';
@@ -81,23 +82,28 @@ export default function OrderHistoryPage() {
     });
   };
 
-  const fetchOrders = React.useCallback(async () => {
-    setLoading(true);
+  const fetchOrders = React.useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const res = await orderApi.getMyOrders();
       const list = res.data?.items || res.data || [];
       setOrders(list);
       loadReviewStatuses(list);
+      if (!silent) setError('');
     } catch (err) {
-      setError(err?.message || 'Không thể tải lịch sử đơn hàng.');
+      if (!silent) setError(err?.message || 'Không thể tải lịch sử đơn hàng.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     fetchOrders();
   }, [fetchOrders]);
+
+  useRealtimeRefresh(['orders', 'payments', 'refunds', 'reviews'], () =>
+    fetchOrders({ silent: true })
+  );
 
   const handleOpenReviewModal = async (order) => {
     setLoadingReviewOrderId(order.id);

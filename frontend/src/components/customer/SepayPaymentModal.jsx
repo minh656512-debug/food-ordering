@@ -11,6 +11,7 @@ import {
 import { orderApi } from '../../api/orderApi';
 import { formatMoney } from '../../utils/formatMoney';
 import { DEFAULT_QR_TIMEOUT_SECONDS, formatCountdown } from '../../utils/paymentHelper';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 export default function SepayPaymentModal({
   payment,
@@ -70,16 +71,13 @@ export default function SepayPaymentModal({
     };
   }, [clearTimers]);
 
-  const handleCopy = (text, field) => {
-    try {
-      navigator.clipboard?.writeText(text);
-      setCopied(field);
-      setTimeout(() => {
-        if (isMountedRef.current) setCopied('');
-      }, 2000);
-    } catch {
-      // Ignore clipboard errors in restricted environments
-    }
+  const handleCopy = async (text, field) => {
+    const ok = await copyTextToClipboard(text);
+    if (!ok) return;
+    setCopied(field);
+    setTimeout(() => {
+      if (isMountedRef.current) setCopied('');
+    }, 2000);
   };
 
   const handleExpired = useCallback(

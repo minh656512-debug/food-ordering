@@ -21,6 +21,7 @@ import {
   setSelectedVouchers,
 } from '../../api/promotionApi';
 import SepayPaymentModal from '../../components/customer/SepayPaymentModal';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { formatMoney } from '../../utils/formatMoney';
 import { clearAllDishPreferences, formatCartPreferencesSummary } from '../../utils/cartPreferences';
 import { buildActivePaymentSession } from '../../utils/paymentHelper';
@@ -144,6 +145,17 @@ export default function CheckoutPage() {
     };
     fetchCartAndVouchers();
   }, []);
+
+  useRealtimeRefresh(['vouchers', 'promotions'], async () => {
+    try {
+      const myVoucherRes = await promotionApi.getMyVouchers({ status: 'UNUSED' });
+      if (Array.isArray(myVoucherRes?.data)) {
+        setSavedVouchers(myVoucherRes.data);
+      }
+    } catch {
+      // Giữ nguyên danh sách hiện có
+    }
+  });
 
   const items = cart?.items || [];
   const totalAmount = items.reduce((sum, item) => {

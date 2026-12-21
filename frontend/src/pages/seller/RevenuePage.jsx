@@ -14,6 +14,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { resolveRevenueDateRange, sellerApi } from '../../api/sellerApi';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { formatMoney } from '../../utils/formatMoney';
 import {
@@ -122,9 +123,11 @@ export default function RevenuePage() {
   const [error, setError] = useState('');
   const [fromMock, setFromMock] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const res = await sellerApi.getShopRevenue(preset, {
         startDate: activeRange.from,
@@ -133,15 +136,19 @@ export default function RevenuePage() {
       setReport(res?.data || null);
       setFromMock(!!res?.fromMock);
     } catch (e) {
-      setError(e?.message || 'Không thể tải báo cáo doanh thu cửa hàng.');
+      if (!silent) setError(e?.message || 'Không thể tải báo cáo doanh thu cửa hàng.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [preset, activeRange.from, activeRange.to]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtimeRefresh(['orders', 'payments', 'refunds', 'statistics'], () =>
+    load({ silent: true })
+  );
 
   const handleSelectPreset = (nextPreset) => {
     setPreset(nextPreset);

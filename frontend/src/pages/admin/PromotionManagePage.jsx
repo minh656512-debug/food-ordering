@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { promotionApi } from '../../api/promotionApi';
 import { menuApi } from '../../api/menuApi';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { formatMoney } from '../../utils/formatMoney';
 import { matchesQuery } from '../../utils/searchUtils';
@@ -150,9 +151,11 @@ export default function PromotionManagePage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const [platRes, storeRes, statRes, shopRes, catRes] = await Promise.all([
         promotionApi.adminGetPromotions({ fundingSource: 'PLATFORM' }),
@@ -178,15 +181,19 @@ export default function PromotionManagePage() {
       const rawCats = catRes?.data;
       setCategories(Array.isArray(rawCats) ? rawCats : rawCats?.items || []);
     } catch (err) {
-      setError(err?.message || 'Không thể tải danh sách voucher sàn.');
+      if (!silent) setError(err?.message || 'Không thể tải danh sách voucher sàn.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [reconcileFrom, reconcileTo, reconcileGroupBy]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtimeRefresh(['promotions', 'vouchers', 'orders', 'shops', 'categories'], () =>
+    load({ silent: true })
+  );
 
   const kpiSummary = useMemo(() => {
     const now = new Date();

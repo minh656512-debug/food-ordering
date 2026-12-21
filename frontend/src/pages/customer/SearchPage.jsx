@@ -7,6 +7,7 @@ import DishBrowser from '../../components/customer/DishBrowser';
 import MenuFilterSidebar from '../../components/customer/MenuFilterSidebar';
 import SmartSearchBar from '../../components/common/SmartSearchBar';
 import { useFavorites } from '../../hooks/useFavorites';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { formatMoney } from '../../utils/formatMoney';
 
 function formatPriceBadge(minPrice, maxPrice) {
@@ -55,33 +56,33 @@ export default function SearchPage() {
     setInputVal(keyword);
   }, [keyword]);
 
-  useEffect(() => {
-    let cancelled = false;
-    menuApi
-      .getCategories()
-      .then((res) => {
-        if (!cancelled) setCategories(Array.isArray(res?.data) ? res.data : []);
-      })
-      .catch(() => {});
-
-    menuApi
-      .getShops({ page: 1, limit: 50 })
-      .then((res) => {
-        if (!cancelled) {
-          const items = Array.isArray(res?.data?.items)
-            ? res.data.items
-            : Array.isArray(res?.data)
-              ? res.data
-              : [];
-          setShops(items);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      cancelled = true;
-    };
+  const loadMeta = useCallback(async () => {
+    try {
+      const [catRes, shopRes] = await Promise.all([
+        menuApi.getCategories().catch(() => null),
+        menuApi.getShops({ page: 1, limit: 50 }).catch(() => null),
+      ]);
+      if (catRes) {
+        setCategories(Array.isArray(catRes?.data) ? catRes.data : []);
+      }
+      if (shopRes) {
+        const items = Array.isArray(shopRes?.data?.items)
+          ? shopRes.data.items
+          : Array.isArray(shopRes?.data)
+            ? shopRes.data
+            : [];
+        setShops(items);
+      }
+    } catch {
+      // Giữ nguyên dữ liệu hiện có
+    }
   }, []);
+
+  useEffect(() => {
+    loadMeta();
+  }, [loadMeta]);
+
+  useRealtimeRefresh(['categories', 'shops', 'restaurants'], loadMeta);
 
   const categoryMap = useMemo(() => flattenCategoryNodes(categories), [categories]);
 

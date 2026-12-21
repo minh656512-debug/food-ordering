@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { menuApi } from '../../api/menuApi';
 import { useAuth } from '../../hooks/useAuth';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { resetScrollToTop } from '../common/ScrollToTop';
 
 const getStoredAvatar = (user) => {
@@ -37,7 +38,7 @@ export default function Header({ floating = false }) {
   const [badgePop, setBadgePop] = useState(false);
   const dropdownRef = useRef(null);
 
-  useEffect(() => {
+  const refreshCartCount = React.useCallback(() => {
     if (!user || user.role !== 'CUSTOMER') {
       setCartCount(0);
       return;
@@ -50,7 +51,15 @@ export default function Header({ floating = false }) {
         setCartCount(total);
       })
       .catch(() => {});
-  }, [user, location.pathname]);
+  }, [user]);
+
+  useEffect(() => {
+    refreshCartCount();
+  }, [refreshCartCount, location.pathname]);
+
+  useRealtimeRefresh(['cart', 'orders'], refreshCartCount, {
+    enabled: Boolean(user && user.role === 'CUSTOMER'),
+  });
 
   useEffect(() => {
     const handleCartHit = () => {

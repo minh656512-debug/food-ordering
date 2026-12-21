@@ -7,11 +7,13 @@ import { getDishImageFallback, menuApi } from '../../api/menuApi';
 import { promotionApi, setSelectedVoucherCode } from '../../api/promotionApi';
 import { useAuth } from '../../hooks/useAuth';
 import { useFavorites } from '../../hooks/useFavorites';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { ROLES } from '../../utils/constants';
 import { matchesQuery } from '../../utils/searchUtils';
 import { triggerChibiFlyToCart } from '../../utils/chibiCartAnimation';
 import { mergeShopWithMedia, subscribeShopUpdates } from '../../utils/shopMediaStorage';
+import { copyTextToClipboard } from '../../utils/clipboard';
 import {
   clearAllDishPreferences,
   removeDishPreference,
@@ -162,17 +164,24 @@ export default function RestaurantDetailPage() {
     [user]
   );
 
-  const fetchReviews = useCallback(async () => {
-    setLoadingReviews(true);
+  const fetchReviews = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoadingReviews(true);
     try {
       const res = await restaurantApi.getRestaurantReviews(id);
       setReviewsData(res.data || null);
     } catch {
-      setReviewsData(null);
+      if (!silent) setReviewsData(null);
     } finally {
-      setLoadingReviews(false);
+      if (!silent) setLoadingReviews(false);
     }
   }, [id]);
+
+  useRealtimeRefresh(
+    ['shops', 'restaurants', 'dishes', 'categories', 'promotions'],
+    () => fetchRestaurantData({ silent: true })
+  );
+  useRealtimeRefresh(['reviews'], () => fetchReviews({ silent: true }));
+  useRealtimeRefresh(['cart', 'orders'], () => fetchCart(false));
 
   const fetchRestaurantData = useCallback(
     async ({ silent = false, resetFiltersOnStart = false } = {}) => {
@@ -429,17 +438,16 @@ export default function RestaurantDetailPage() {
     try {
       if (navigator.share) {
         await navigator.share({ title: restaurant?.name || 'FoodOrder VN', url });
-      } else {
-        await navigator.clipboard?.writeText(url);
-        toast?.success?.('Đã sao chép liên kết nhà hàng');
+        return;
       }
     } catch {
-      try {
-        await navigator.clipboard?.writeText(url);
-        toast?.success?.('Đã sao chép liên kết nhà hàng');
-      } catch {
-        toast?.info?.('Hãy sao chép đường dẫn trên thanh trình duyệt để chia sẻ');
-      }
+      // Fallback sang sao chép liên kết
+    }
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
+      toast?.success?.('Đã sao chép liên kết nhà hàng');
+    } else {
+      toast?.info?.('Hãy sao chép đường dẫn trên thanh trình duyệt để chia sẻ');
     }
   };
 
@@ -681,9 +689,7 @@ export default function RestaurantDetailPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        try {
-                          navigator.clipboard?.writeText(v.code);
-                        } catch {}
+                        copyTextToClipboard(v.code);
                         setCopiedVoucherCode(v.code);
                         setSelectedVoucherCode(v.code, 'STORE');
                         toast?.success?.(`Đã sao chép & chọn mã ${v.code}`);

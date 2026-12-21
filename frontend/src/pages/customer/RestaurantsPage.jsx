@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Search, Store, X } from 'lucide-react';
 import ShopCard from '../../components/common/ShopCard';
 import { menuApi } from '../../api/menuApi';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { getMockAdminStore } from '../../mocks/mockSessionStore';
 import { mergeShopWithMedia, subscribeShopUpdates } from '../../utils/shopMediaStorage';
 import { matchesQuery } from '../../utils/searchUtils';
@@ -61,6 +62,8 @@ export default function RestaurantsPage() {
     loadShops(false);
     return subscribeShopUpdates(() => loadShops(true));
   }, [loadShops]);
+
+  useRealtimeRefresh(['shops', 'restaurants', 'dishes', 'reviews'], () => loadShops(true));
 
   const filteredShops = useMemo(() => {
     const q = inputVal.trim();

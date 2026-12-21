@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Flag, Image as ImageIcon, MessageSquareReply, Star } from 'lucide-react';
 import { reviewApi } from '../../api/reviewApi';
 import { useAuth } from '../../hooks/useAuth';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import StarRating from './StarRating';
 import ReportReviewModal from './ReportReviewModal';
+import { resolveAssetUrl } from '../../utils/apiUrl';
 
 export default function DishReviewsSection({ dishId }) {
   const { user } = useAuth();
@@ -14,8 +16,8 @@ export default function DishReviewsSection({ dishId }) {
   const [sort, setSort] = useState('newest');
   const [reportTarget, setReportTarget] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const res = await reviewApi.getDishReviews(dishId, {
         rating: ratingFilter || undefined,
@@ -26,15 +28,17 @@ export default function DishReviewsSection({ dishId }) {
       });
       setData(res.data || null);
     } catch {
-      setData(null);
+      if (!silent) setData(null);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [dishId, ratingFilter, hasImageOnly, sort]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtimeRefresh(['reviews'], () => load({ silent: true }));
 
   const summary = data?.summary || {
     averageRating: 0,
@@ -190,7 +194,7 @@ export default function DishReviewsSection({ dishId }) {
                   {r.images.map((img) => (
                     <img
                       key={img.id || img.imageUrl}
-                      src={img.imageUrl}
+                      src={resolveAssetUrl(img.imageUrl)}
                       alt="Ảnh khách hàng đánh giá"
                       className="w-16 h-16 rounded-xl object-cover border border-sky-100"
                     />

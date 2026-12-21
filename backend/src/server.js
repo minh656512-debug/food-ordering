@@ -1,4 +1,7 @@
-import app from "./app.js";
+import fs from "node:fs";
+import path from "node:path";
+import app, { FRONTEND_DIST_DIR } from "./app.js";
+import { getLanIPv4Addresses } from "./common/utils/network.js";
 import { env } from "./config/env.js";
 import prisma from "./config/prisma.js";
 import { ensureFavoriteDishTable } from "./modules/menu/favorite.bootstrap.js";
@@ -47,9 +50,35 @@ const start = async () => {
         await ensureRefundSchema();
         console.log("Database connected");
 
-        app.listen(env.port, () => {
-            console.log(`Server running at http://localhost:${env.port}`);
-            console.log(`API docs at http://localhost:${env.port}/api-docs`);
+        app.listen(env.port, env.host, () => {
+            const lanIps = getLanIPv4Addresses();
+            const frontendReady =
+                env.serveFrontend && fs.existsSync(path.join(FRONTEND_DIST_DIR, "index.html"));
+
+            console.log(`Server listening on http://${env.host}:${env.port}`);
+            console.log(`Local:    http://localhost:${env.port}`);
+            if (lanIps.length > 0) {
+                lanIps.forEach((ip) => {
+                    console.log(`LAN:      http://${ip}:${env.port}`);
+                });
+                console.log(`API docs: http://${lanIps[0]}:${env.port}/api-docs`);
+            } else {
+                console.log("LAN:      (Không phát hiện địa chỉ IPv4 mạng nội bộ)");
+            }
+            console.log(`API docs: http://localhost:${env.port}/api-docs`);
+
+            if (env.serveFrontend) {
+                if (frontendReady) {
+                    console.log(`Frontend SPA (LAN 1 cổng): đang phục vụ từ ${FRONTEND_DIST_DIR}`);
+                    if (lanIps.length > 0) {
+                        console.log(`Website LAN: http://${lanIps[0]}:${env.port}`);
+                    }
+                } else {
+                    console.warn(
+                        `[WARN] Đã bật SERVE_FRONTEND nhưng chưa thấy ${path.join(FRONTEND_DIST_DIR, "index.html")}. Hãy chạy: cd frontend && npm run build`
+                    );
+                }
+            }
         });
     } catch (error) {
         console.error("Không thể khởi động server:", error.message);

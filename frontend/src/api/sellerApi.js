@@ -1,5 +1,6 @@
 import axios from 'axios';
 import axiosClient, { USE_MOCK } from './axiosClient.js';
+import { resolveApiBaseUrl } from '../utils/apiUrl.js';
 import {
   getMockAdminStore,
   isNetworkFallbackError,
@@ -882,7 +883,7 @@ export const sellerApi = {
   },
 
   async exportShopRevenueExcel({ startDate, endDate, preset } = {}) {
-    const baseURL = axiosClient.defaults.baseURL || 'http://localhost:5001/api/v1';
+    const baseURL = axiosClient.defaults.baseURL || resolveApiBaseUrl();
     let token = null;
     try {
       token = localStorage.getItem('accessToken');

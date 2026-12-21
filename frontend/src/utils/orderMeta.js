@@ -45,13 +45,7 @@ export const REFUND_ACTION_LABELS = {
   ADMIN_REJECT: 'Admin từ chối xác minh',
 };
 
-export const resolveAssetUrl = (url) => {
-  if (!url) return '';
-  if (/^(https?:|data:|blob:)/i.test(url)) return url;
-  const apiBase = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:5001/api/v1';
-  const origin = apiBase.replace(/\/api\/v1\/?$/, '');
-  return `${origin}${url.startsWith('/') ? url : `/${url}`}`;
-};
+export { resolveAssetUrl } from './apiUrl.js';
 
 export const formatDateTime = (iso) => {
   if (!iso) return '—';

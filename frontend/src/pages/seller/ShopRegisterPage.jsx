@@ -13,6 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { sellerApi } from '../../api/sellerApi';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { formatDateTime } from '../../utils/orderMeta';
 import {
@@ -82,15 +83,17 @@ export default function ShopRegisterPage() {
     licenseImage: '',
   });
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const res = await sellerApi.getMyShop();
       const s = res?.data || null;
       setShop(s);
       setFromMock(!!res?.fromMock);
-      if (s && s.status === 'REJECTED') {
+      if (!silent && s && s.status === 'REJECTED') {
         setForm({
           name: s.name || '',
           address: s.address || '',
@@ -102,15 +105,17 @@ export default function ShopRegisterPage() {
         });
       }
     } catch (e) {
-      setError(e?.message || 'Không thể kiểm tra trạng thái đăng ký cửa hàng.');
+      if (!silent) setError(e?.message || 'Không thể kiểm tra trạng thái đăng ký cửa hàng.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtimeRefresh(['sellers', 'shops'], () => load({ silent: true }));
 
   const handleUploadLicense = (e) => {
     const file = e.target.files?.[0];

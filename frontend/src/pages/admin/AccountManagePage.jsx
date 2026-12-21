@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { adminApi } from '../../api/adminApi';
 import { useAuth } from '../../hooks/useAuth';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { formatDateTime } from '../../utils/orderMeta';
 import { matchesQuery } from '../../utils/searchUtils';
@@ -78,23 +79,27 @@ export default function AccountManagePage() {
   const [confirmTarget, setConfirmTarget] = useState(null); // { account, action: 'lock' | 'unlock' }
   const [busyId, setBusyId] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const res = await adminApi.getAccounts();
       setAccounts(res?.data?.items || []);
       setFromMock(!!res?.fromMock);
     } catch (e) {
-      setError(e?.message || 'Không thể tải danh sách tài khoản.');
+      if (!silent) setError(e?.message || 'Không thể tải danh sách tài khoản.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtimeRefresh(['accounts', 'sellers'], () => load({ silent: true }));
 
   const roleCounts = useMemo(
     () => ({

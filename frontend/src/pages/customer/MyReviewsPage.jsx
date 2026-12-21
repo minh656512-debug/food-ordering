@@ -11,7 +11,9 @@ import {
 } from 'lucide-react';
 import { QUICK_REVIEW_TAGS, reviewApi } from '../../api/reviewApi';
 import StarRating from '../../components/reviews/StarRating';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
+import { resolveAssetUrl } from '../../utils/apiUrl';
 
 const STATUS_BADGE = {
   VISIBLE: { text: 'Đang hiển thị', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -27,21 +29,23 @@ export default function MyReviewsPage() {
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const res = await reviewApi.getMyReviews();
       setData(res.data || { dishReviews: [], storeReviews: [] });
     } catch (err) {
-      toast.error(err?.message || 'Không tải được danh sách đánh giá của bạn');
+      if (!silent) toast.error(err?.message || 'Không tải được danh sách đánh giá của bạn');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [toast]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtimeRefresh(['reviews'], () => load({ silent: true }));
 
   const handleSaveEdit = async (e) => {
     e.preventDefault();
@@ -309,7 +313,7 @@ export default function MyReviewsPage() {
                         {r.images.map((img) => (
                           <img
                             key={img.id || img.imageUrl}
-                            src={img.imageUrl}
+                            src={resolveAssetUrl(img.imageUrl)}
                             alt="Ảnh đánh giá"
                             className="w-16 h-16 rounded-xl object-cover border border-sky-100"
                           />

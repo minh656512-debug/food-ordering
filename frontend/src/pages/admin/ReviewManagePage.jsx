@@ -12,7 +12,9 @@ import {
 import { REPORT_REASON_OPTIONS, reviewApi } from '../../api/reviewApi';
 import { menuApi } from '../../api/menuApi';
 import StarRating from '../../components/reviews/StarRating';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
+import { resolveAssetUrl } from '../../utils/apiUrl';
 
 const REASON_LABELS = Object.fromEntries(REPORT_REASON_OPTIONS.map((o) => [o.value, o.label]));
 
@@ -41,8 +43,8 @@ export default function AdminReviewManagePage() {
   const [moderateReason, setModerateReason] = useState('');
   const [submittingMod, setSubmittingMod] = useState(false);
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadAll = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const [statRes, revRes, repRes, shopRes] = await Promise.all([
         reviewApi.adminGetStatistics({ groupBy, from: from || undefined, to: to || undefined }),
@@ -63,15 +65,17 @@ export default function AdminReviewManagePage() {
       const rawShops = shopRes?.data?.items || shopRes?.data || [];
       setShops(Array.isArray(rawShops) ? rawShops : []);
     } catch (err) {
-      toast.error(err?.message || 'Không tải được dữ liệu quản lý đánh giá');
+      if (!silent) toast.error(err?.message || 'Không tải được dữ liệu quản lý đánh giá');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [groupBy, shopId, rating, statusFilter, reportedOnly, from, to, toast]);
 
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useRealtimeRefresh(['reviews', 'shops'], () => loadAll({ silent: true }));
 
   const openDetail = async (review) => {
     setDetailReview(review);
@@ -487,7 +491,7 @@ export default function AdminReviewManagePage() {
                   {detailReview.images.map((img) => (
                     <img
                       key={img.id || img.imageUrl}
-                      src={img.imageUrl}
+                      src={resolveAssetUrl(img.imageUrl)}
                       alt="Ảnh minh chứng"
                       className="w-20 h-20 rounded-xl object-cover border border-sky-100"
                     />

@@ -14,6 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { sellerApi } from '../../api/sellerApi';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { compressImageFile } from '../../utils/shopMediaStorage';
 import {
@@ -63,24 +64,30 @@ export default function ShopInfoPage() {
     setCover(data.cover || '');
   };
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const res = await sellerApi.getMyShop();
       setShop(res?.data || null);
-      hydrateForm(res?.data);
+      if (!silent) {
+        hydrateForm(res?.data);
+      }
       setFromMock(!!res?.fromMock);
     } catch (e) {
-      setError(e?.message || 'Không thể tải thông tin cửa hàng.');
+      if (!silent) setError(e?.message || 'Không thể tải thông tin cửa hàng.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtimeRefresh(['sellers'], () => load({ silent: true }));
 
   const handleUploadImage = async (file, setter, options) => {
     if (!file) return;

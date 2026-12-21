@@ -8,6 +8,7 @@ import Pagination from '../common/Pagination';
 import { useAddToCart, useOrderNow } from '../../hooks/useAddToCart';
 import { useAuth } from '../../hooks/useAuth';
 import { useFavorites } from '../../hooks/useFavorites';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { matchesQuery } from '../../utils/searchUtils';
 
 const PAGE_SIZE = 8;
@@ -48,6 +49,16 @@ export default function DishBrowser({
   const [result, setResult] = useState(null);
   const [favoriteCatalog, setFavoriteCatalog] = useState(null);
   const [error, setError] = useState('');
+  const [realtimeTick, setRealtimeTick] = useState(0);
+  const lastRealtimeTickRef = useRef(0);
+
+  useRealtimeRefresh(['dishes', 'categories', 'shops', 'restaurants', 'favorites'], () => {
+    setRealtimeTick((t) => {
+      const next = t + 1;
+      lastRealtimeTickRef.current = next;
+      return next;
+    });
+  });
 
   const categoryId = controlledCategoryId !== undefined ? controlledCategoryId : internalCategoryId;
   const isFavoritesTab = Boolean(favoritesOnly) || categoryId === 'FAVORITES';
@@ -80,7 +91,7 @@ export default function DishBrowser({
   useEffect(() => {
     if (hideCategoryBar) return;
     menuApi.getCategories().then((res) => setCategories(res.data || [])).catch(() => {});
-  }, [hideCategoryBar]);
+  }, [hideCategoryBar, realtimeTick]);
 
   useEffect(() => {
     if (!isCustomer && isFavoritesTab && controlledCategoryId === undefined) {
@@ -94,8 +105,11 @@ export default function DishBrowser({
     if (isFavoritesTab) return undefined;
 
     let cancelled = false;
-    setResult(null);
-    setError('');
+    const isRealtime = realtimeTick > 0 && lastRealtimeTickRef.current === realtimeTick;
+    if (!isRealtime) {
+      setResult(null);
+      setError('');
+    }
     menuApi
       .getDishes({
         keyword,
@@ -109,18 +123,25 @@ export default function DishBrowser({
         limit: PAGE_SIZE,
       })
       .then((res) => !cancelled && setResult(res.data))
-      .catch((err) => !cancelled && setError(err?.message || 'Không tải được danh sách món ăn'));
+      .catch((err) => {
+        if (!cancelled && !isRealtime) {
+          setError(err?.message || 'Không tải được danh sách món ăn');
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [keyword, effectiveShopId, categoryIdsKey, isFavoritesTab, minPrice, maxPrice, status, sort, page, accountKey]);
+  }, [keyword, effectiveShopId, categoryIdsKey, isFavoritesTab, minPrice, maxPrice, status, sort, page, accountKey, realtimeTick]);
 
   // Tải danh sách món cho tab Yêu thích
   useEffect(() => {
     if (!isFavoritesTab) return undefined;
     let cancelled = false;
-    setFavoriteCatalog(null);
-    setError('');
+    const isRealtime = realtimeTick > 0 && lastRealtimeTickRef.current === realtimeTick;
+    if (!isRealtime) {
+      setFavoriteCatalog(null);
+      setError('');
+    }
 
     favoriteApi
       .getMyFavorites(user)
@@ -145,12 +166,16 @@ export default function DishBrowser({
           setFavoriteCatalog(dishes);
         }
       })
-      .catch((err) => !cancelled && setError(err?.message || 'Không tải được danh sách món yêu thích'));
+      .catch((err) => {
+        if (!cancelled && !isRealtime) {
+          setError(err?.message || 'Không tải được danh sách món yêu thích');
+        }
+      });
 
     return () => {
       cancelled = true;
     };
-  }, [isFavoritesTab, accountKey, syncVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isFavoritesTab, accountKey, syncVersion, realtimeTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Khi thả tim / bỏ tim xong ở DB, âm thầm làm mới ranh giới phân trang
   useEffect(() => {

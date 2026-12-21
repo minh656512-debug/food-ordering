@@ -1,15 +1,19 @@
 import axios from 'axios';
+import { resolveApiBaseUrl } from '../utils/apiUrl';
+import { REALTIME_CLIENT_ID } from '../utils/realtimeClient';
 
 export const USE_MOCK = (import.meta.env.VITE_USE_MOCK ?? 'false') === 'true';
 
 const axiosClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001/api/v1',
+  baseURL: resolveApiBaseUrl(),
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
 axiosClient.interceptors.request.use((config) => {
+  config.headers = config.headers || {};
+  config.headers['X-Realtime-Client-Id'] = REALTIME_CLIENT_ID;
   try {
     const token = localStorage.getItem('accessToken');
     if (token) {

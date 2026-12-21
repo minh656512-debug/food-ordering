@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Flag, MessageSquareReply, Star } from 'lucide-react';
 import { reviewApi } from '../../api/reviewApi';
 import { useAuth } from '../../hooks/useAuth';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import StarRating from './StarRating';
 import ReportReviewModal from './ReportReviewModal';
 
@@ -11,21 +12,23 @@ export default function StoreReviewsSection({ shopId }) {
   const [loading, setLoading] = useState(true);
   const [reportTarget, setReportTarget] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const res = await reviewApi.getShopReviews(shopId, { page: 1, limit: 15 });
       setData(res.data || null);
     } catch {
-      setData(null);
+      if (!silent) setData(null);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [shopId]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtimeRefresh(['reviews'], () => load({ silent: true }));
 
   const summary = data?.summary || {
     averageRating: 0,

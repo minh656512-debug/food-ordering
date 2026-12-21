@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { authApi } from '../../api/authApi';
 import { useAuth } from '../../hooks/useAuth';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 
 export default function ProfilePage() {
   const { user, setUser } = useAuth();
@@ -58,6 +59,22 @@ export default function ProfilePage() {
     };
     loadProfile();
   }, [user?.role]);
+
+  useRealtimeRefresh(
+    ['orders', 'profile'],
+    async () => {
+      if (user?.role && user.role !== 'CUSTOMER') return;
+      try {
+        const res = await authApi.getCustomerProfile();
+        if (res?.data && res.data.loyaltyPoints !== undefined) {
+          setLoyaltyPoints(res.data.loyaltyPoints ?? 0);
+        }
+      } catch {
+        // Giữ nguyên dữ liệu hiện có
+      }
+    },
+    { enabled: !user?.role || user.role === 'CUSTOMER' }
+  );
 
   const handleChange = (e) => {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));

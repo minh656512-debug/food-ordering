@@ -19,6 +19,7 @@ import {
   Utensils,
 } from 'lucide-react';
 import { adminApi } from '../../api/adminApi';
+import { useRealtimeRefresh } from '../../hooks/useRealtimeRefresh';
 import { useToast } from '../../hooks/useToast';
 import { matchesQuery } from '../../utils/searchUtils';
 import {
@@ -62,23 +63,27 @@ export default function CategoryManagePage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const res = await adminApi.getCategories();
       setCategories(res?.data?.items || []);
       setFromMock(!!res?.fromMock);
     } catch (e) {
-      setError(e?.message || 'Không thể tải danh sách danh mục món ăn.');
+      if (!silent) setError(e?.message || 'Không thể tải danh sách danh mục món ăn.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useRealtimeRefresh(['categories', 'dishes'], () => load({ silent: true }));
 
   const totalDishes = useMemo(
     () => categories.reduce((sum, c) => sum + (Number(c.dishCount) || 0), 0),
